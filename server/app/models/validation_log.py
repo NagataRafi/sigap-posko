@@ -19,6 +19,11 @@ class ValidationLog(Base):
             "(action <> 'reject') OR (reason IS NOT NULL AND length(trim(reason)) > 0)",
             name="reject_requires_reason",
         ),
+        CheckConstraint(
+            "(action <> 'approve') OR "
+            "(checklist_snapshot IS NOT NULL AND jsonb_typeof(checklist_snapshot) = 'object')",
+            name="approve_requires_checklist_snapshot",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

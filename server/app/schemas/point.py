@@ -1,4 +1,4 @@
-"""Skema titik kumpul evakuasi dan foto lapangan."""
+"""Skema titik kumpul evakuasi, foto lapangan, dan laporan kondisi titik."""
 
 import uuid
 from datetime import datetime
@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.models.enums import PointCategory, PointStatus
+from app.models.enums import PointCategory, PointReportStatus, PointReportType, PointStatus
 from app.schemas.common import Coordinates
 
 PublicPointStatus = Literal["community", "verified_volunteer"]
@@ -40,6 +40,8 @@ class AssemblyPointSummary(BaseModel):
     has_sanitation: bool
     is_disability_accessible: bool
     address: str | None = None
+    region_code: str | None = None
+    region_name: str | None = None
     coordinates: Coordinates
     distance_km: float | None = None
     verified_at: datetime | None = None
@@ -77,4 +79,29 @@ class AssemblyPointCreateRequest(BaseModel):
     has_sanitation: bool = False
     is_disability_accessible: bool = False
     address: str | None = Field(default=None, max_length=300)
+    region_code: str | None = Field(default=None, min_length=2, max_length=32)
+    region_name: str | None = Field(default=None, min_length=2, max_length=160)
     coordinates: Coordinates
+
+
+class PointReportCreateRequest(BaseModel):
+    type: PointReportType
+    note: str | None = Field(default=None, max_length=1000)
+    photo: str | None = Field(default=None, max_length=500)
+
+
+class PointReportResponse(BaseModel):
+    id: uuid.UUID
+    point_id: uuid.UUID
+    point_region_code: str | None = None
+    reporter_id: uuid.UUID | None = None
+    type: PointReportType
+    note: str | None = None
+    photo: str | None = None
+    status: PointReportStatus
+    created_at: datetime
+    resolved_at: datetime | None = None
+
+
+class PointReportListResponse(BaseModel):
+    items: list[PointReportResponse]

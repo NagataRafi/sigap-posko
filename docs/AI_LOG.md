@@ -60,3 +60,27 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - `app/pubspec.yaml`, `app/pubspec.lock`, `app/README.md`, 21 berkas Dart di `app/lib/**` dan `app/test/beranda_widget_test.dart`
   - `.github/workflows/app-ci.yml`, `README.md`, `docs/COMPONENTS.md`, `docs/AI_LOG.md`
 - **Verifikasi:** `flutter analyze --fatal-infos`, `flutter test`, uji jalan `flutter run -d chrome --dart-define=USE_MOCK=true` (termasuk navigasi bottom nav & routing), dan verifikasi status CI GitHub Actions pasca push.
+
+---
+
+## Sesi 4 — 2026-12-08
+
+- **Tanggal:** 2026-12-08 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Neon
+- **Peran & Lingkup Tugas:** Backend engineer — revisi kontrak API v2 (`0.2.0-skeleton`, branch `feature/contract-v2` di `D:\sigap-posko`) tanpa logika fitur inti:
+  1. Mewajibkan body `checklist` 6 butir boolean pada `POST /api/v1/validator/points/{id}/approve` (tanpa checklist lengkap → `422`) dan menyimpan seluruhnya pada `validation_logs`.
+  2. Menambahkan model & tabel `validator_scope` (`user_id`, `region_code`, `region_name`) serta `region_code`/`region_name` pada `assembly_points`; menegakkan filter antrean/laporan & HTTP `403` (`OUT_OF_REGION_SCOPE`) untuk validator di luar wilayahnya (admin bebas).
+  3. Membatasi `POST /api/v1/auth/register` publik hanya untuk peran `warga`, menambahkan `POST /api/v1/auth/validator-requests` (auth warga), serta endpoint admin (`GET /api/v1/admin/validator-requests`, `POST /api/v1/admin/validator-requests/{id}/approve|reject`); akun admin hanya dari seed/env.
+  4. Menambahkan laporan kondisi titik (`POST /api/v1/points/{id}/reports` dan `GET /api/v1/validator/reports`, status `open|resolved`).
+  5. Menambahkan kelas pembatas laju terpisah `EndpointRateLimitPolicy` (`server/app/services/endpoint_rate_limiter.py`) per IP/akun untuk `login`, `register`, `upload_photo`, dan `report` beserta pengujian deterministik.
+  6. Menambahkan migrasi Alembic `0002_contract_v2.py`, memperbarui `seed.py`, `docs/api/openapi.yaml`, `docs/ARCHITECTURE.md`, dan pengujian kesesuaian OpenAPI dengan rute FastAPI.
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah `app/` maupun `docs/design/`.
+  - Tidak mengubah format galat seragam `{"error": {"code": "...", "message": "..."}}` maupun label sumber `"MAGMA Indonesia, PVMBG"`.
+- **Berkas yang Dibuat / Diperbarui:**
+  - Kontrak & dokumentasi: `docs/api/openapi.yaml`, `docs/ARCHITECTURE.md`, `docs/AI_LOG.md`
+  - Model & migrasi: `server/app/models/{enums,assembly_point,validation_log,validator_scope,validator_request,point_report,__init__}.py`, `server/migrations/versions/0002_contract_v2.py`
+  - Layanan, skema, & router stub: `server/app/core/config.py`, `server/app/services/endpoint_rate_limiter.py`, `server/app/schemas/{auth,point,validator}.py`, `server/app/api/deps.py`, `server/app/api/v1/{router,auth,admin,points,validator}.py`
+  - Seed & pengujian: `server/scripts/seed.py`, `server/tests/{conftest,test_contract_stubs,test_rate_limit}.py`
+- **Verifikasi:** `ruff check .`, `ruff format --check .`, `pytest -v`, dan `pip-audit -r requirements.txt`.

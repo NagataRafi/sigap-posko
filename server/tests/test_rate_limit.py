@@ -1,10 +1,15 @@
-"""Unit test aturan rate limit MAGMA (1x/jam login & >=3 detik polling) + TTLCache."""
+"""Unit test aturan rate limit MAGMA, TTLCache, dan pembatas laju endpoint per IP/akun."""
 
 import pytest
+from app.api.v1.points import BALAI_DESA_ID
 from app.core.config import Settings
 from app.services.cache import TTLCache
+from app.services.endpoint_rate_limiter import EndpointRateLimitPolicy, RateLimitRule
 from app.services.magma_client import MockMagmaClient, RealMagmaClient, build_magma_client
 from app.services.rate_limiter import MagmaRatePolicy, RateLimitExceededError
+from fastapi.testclient import TestClient
+
+from tests.conftest import make_auth_header
 
 
 class FakeClock:
@@ -117,3 +122,105 @@ def test_magma_client_factory_selects_mode() -> None:
     real_client = build_magma_client(Settings(magma_mode="real"))
     assert isinstance(mock_client, MockMagmaClient)
     assert isinstance(real_client, RealMagmaClient)
+
+
+def test_endpoint_rate_limiter_enforces_per_ip_and_account_windows() -> None:
+    clock = FakeClock()
+    policy = EndpointRateLimitPolicy(
+        rules={
+            "login": RateLimitRule(max_requests=2, window_seconds=60.0),
+            "register": RateLimitRule(max_requests=1, window_seconds=120.0),
+            "upload_photo": RateLimitRule(max_requests=2, window_seconds=60.0),
+            "report": RateLimitRule(max_requests=2, window_seconds=60.0),
+        },
+        clock=clock,
+    )
+
+    # Login: 2 kali dari IP & akun sama lolos, ke-3 ditolak; IP berbeda tetap lolos
+    policy.check_login(client_ip="10.0.0.1", account_key="a@example.org")
+    policy.check_login(client_ip="10.0.0.1", account_key="a@example.org")
+    with pytest.raises(RateLimitExceededError):
+        policy.check_login(client_ip="10.0.0.1", account_key="b@example.org")
+    policy.check_login(client_ip="10.0.0.2", account_key="b@example.org")
+
+    # Setelah jendela 60 detik lewat, login kembali diizinkan
+    clock.advance(61.0)
+    policy.check_login(client_ip="10.0.0.1", account_key="a@example.org")
+
+    # Register: batas per IP
+    policy.check_register(client_ip="10.0.0.1")
+    with pytest.raises(RateLimitExceededError):
+        policy.check_register(client_ip="10.0.0.1")
+
+    # Upload foto & laporan: batas per akun + IP
+    policy.check_upload_photo(client_ip="10.0.0.1", account_id="u-1")
+    policy.check_upload_photo(client_ip="10.0.0.1", account_id="u-1")
+    with pytest.raises(RateLimitExceededError):
+        policy.check_upload_photo(client_ip="10.0.0.1", account_id="u-1")
+
+    policy.check_report(client_ip="10.0.0.1", account_id="u-1")
+    policy.check_report(client_ip="10.0.0.1", account_id="u-1")
+    with pytest.raises(RateLimitExceededError):
+        policy.check_report(client_ip="10.0.0.1", account_id="u-1")
+
+
+def test_http_endpoints_return_429_uniform_error_when_rate_limited(client: TestClient) -> None:
+    # Register batas default 3x/300 dtk per IP -> permintaan ke-4 mengembalikan 429
+    for idx in range(3):
+        res = client.post(
+            "/api/v1/auth/register",
+            headers={"X-Forwarded-For": "203.0.113.10"},
+            json={
+                "email": f"u{idx}@sigap-posko.org",
+                "password": "PasswordAman123!",
+                "full_name": f"Warga {idx}",
+            },
+        )
+        assert res.status_code == 201
+
+    limited_reg = client.post(
+        "/api/v1/auth/register",
+        headers={"X-Forwarded-For": "203.0.113.10"},
+        json={
+            "email": "u99@sigap-posko.org",
+            "password": "PasswordAman123!",
+            "full_name": "Warga 99",
+        },
+    )
+    assert limited_reg.status_code == 429
+    assert limited_reg.json()["error"]["code"] == "RATE_LIMITED"
+
+    # Login batas default 5x/60 dtk -> permintaan ke-6 mengembalikan 429
+    for _ in range(5):
+        res = client.post(
+            "/api/v1/auth/login",
+            headers={"X-Forwarded-For": "203.0.113.20"},
+            json={"email": "warga@sigap-posko.org", "password": "DemoPassword123!"},
+        )
+        assert res.status_code == 200
+
+    limited_login = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Forwarded-For": "203.0.113.20"},
+        json={"email": "warga@sigap-posko.org", "password": "DemoPassword123!"},
+    )
+    assert limited_login.status_code == 429
+    assert limited_login.json()["error"]["code"] == "RATE_LIMITED"
+
+    # Laporan kondisi batas default 5x/60 dtk -> permintaan ke-6 mengembalikan 429
+    warga_headers = {**make_auth_header("warga"), "X-Forwarded-For": "203.0.113.30"}
+    for _ in range(5):
+        res = client.post(
+            f"/api/v1/points/{BALAI_DESA_ID}/reports",
+            headers=warga_headers,
+            json={"type": "other", "note": "Cek batas laju laporan."},
+        )
+        assert res.status_code == 201
+
+    limited_report = client.post(
+        f"/api/v1/points/{BALAI_DESA_ID}/reports",
+        headers=warga_headers,
+        json={"type": "other", "note": "Melebihi batas laju."},
+    )
+    assert limited_report.status_code == 429
+    assert limited_report.json()["error"]["code"] == "RATE_LIMITED"

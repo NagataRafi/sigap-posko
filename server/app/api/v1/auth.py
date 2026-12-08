@@ -1,32 +1,49 @@
-"""Stub endpoint autentikasi (/auth/register, /auth/login, /auth/me)."""
+"""Stub endpoint autentikasi (/auth/register, /auth/login, /auth/me, /auth/validator-requests)."""
 
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
-from app.api.deps import AuthenticatedUser, get_current_user
+from app.api.deps import (
+    AuthenticatedUser,
+    get_client_ip,
+    get_current_user,
+    get_endpoint_rate_limiter,
+    get_validator_scopes,
+    raise_if_rate_limited,
+    require_roles,
+)
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import create_access_token
-from app.models.enums import UserRole
-from app.schemas.auth import AuthTokenResponse, LoginRequest, RegisterRequest, UserProfile
+from app.models.enums import UserRole, ValidatorRequestStatus
+from app.schemas.auth import (
+    AuthTokenResponse,
+    LoginRequest,
+    RegisterRequest,
+    UserProfile,
+    ValidatorRequestCreate,
+    ValidatorRequestResponse,
+)
+from app.services.endpoint_rate_limiter import EndpointRateLimitPolicy
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+_require_warga = require_roles(UserRole.WARGA)
 
 # Data demo stub agar kontrak dapat langsung diuji sebelum logika DB inti dikerjakan
 _STUB_DEMO_ACCOUNTS: dict[str, tuple[uuid.UUID, str, UserRole]] = {
-    "warga@sigap-posko.local": (
+    "warga@sigap-posko.org": (
         uuid.UUID("11111111-1111-4111-8111-111111111101"),
         "Warga Pakem (Demo)",
         UserRole.WARGA,
     ),
-    "validator@sigap-posko.local": (
+    "validator@sigap-posko.org": (
         uuid.UUID("11111111-1111-4111-8111-111111111102"),
         "Relawan Validator Sleman (Demo)",
         UserRole.VALIDATOR,
     ),
-    "admin@sigap-posko.local": (
+    "admin@sigap-posko.org": (
         uuid.UUID("11111111-1111-4111-8111-111111111103"),
         "Admin Posko (Demo)",
         UserRole.ADMIN,
@@ -42,14 +59,20 @@ _STUB_DEMO_ACCOUNTS: dict[str, tuple[uuid.UUID, str, UserRole]] = {
 )
 async def register_user(
     payload: RegisterRequest,
+    request: Request,
     settings: Settings = Depends(get_settings),
+    rate_limiter: EndpointRateLimitPolicy = Depends(get_endpoint_rate_limiter),
 ) -> AuthTokenResponse:
-    """Stub registrasi pengguna. Logika persistensi DB dikerjakan di fitur auth."""
+    """Stub registrasi publik. Selalu membuat peran `warga` (dibatasi per IP)."""
+    client_ip = get_client_ip(request)
+    raise_if_rate_limited(lambda: rate_limiter.check_register(client_ip=client_ip))
+
     user_id = uuid.uuid4()
     now = datetime.now(UTC)
+    assigned_role = UserRole.WARGA
     token, expires_in = create_access_token(
         subject=str(user_id),
-        role=payload.role.value,
+        role=assigned_role.value,
         email=str(payload.email),
         full_name=payload.full_name,
         settings=settings,
@@ -61,8 +84,9 @@ async def register_user(
             id=user_id,
             email=payload.email,
             full_name=payload.full_name,
-            role=payload.role,
+            role=assigned_role,
             is_active=True,
+            scopes=[],
             created_at=now,
         ),
     )
@@ -71,10 +95,18 @@ async def register_user(
 @router.post("/login", response_model=AuthTokenResponse, operation_id="loginUser")
 async def login_user(
     payload: LoginRequest,
+    request: Request,
     settings: Settings = Depends(get_settings),
+    rate_limiter: EndpointRateLimitPolicy = Depends(get_endpoint_rate_limiter),
 ) -> AuthTokenResponse:
-    """Stub login untuk akun demo kerangka."""
-    account = _STUB_DEMO_ACCOUNTS.get(str(payload.email).lower())
+    """Stub login untuk akun demo kerangka (dibatasi per IP dan akun)."""
+    client_ip = get_client_ip(request)
+    email_lower = str(payload.email).lower()
+    raise_if_rate_limited(
+        lambda: rate_limiter.check_login(client_ip=client_ip, account_key=email_lower)
+    )
+
+    account = _STUB_DEMO_ACCOUNTS.get(email_lower)
     if account is None:
         raise AppError(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -83,11 +115,12 @@ async def login_user(
         )
 
     user_id, full_name, role = account
+    auth_user = AuthenticatedUser(id=user_id, email=email_lower, full_name=full_name, role=role)
     now = datetime.now(UTC)
     token, expires_in = create_access_token(
         subject=str(user_id),
         role=role.value,
-        email=str(payload.email).lower(),
+        email=email_lower,
         full_name=full_name,
         settings=settings,
     )
@@ -100,6 +133,7 @@ async def login_user(
             full_name=full_name,
             role=role,
             is_active=True,
+            scopes=get_validator_scopes(auth_user),
             created_at=now,
         ),
     )
@@ -107,12 +141,40 @@ async def login_user(
 
 @router.get("/me", response_model=UserProfile, operation_id="getCurrentUser")
 async def get_me(user: AuthenticatedUser = Depends(get_current_user)) -> UserProfile:
-    """Mengembalikan profil pengguna dari klaim JWT aktif."""
+    """Mengembalikan profil pengguna dari klaim JWT aktif beserta cakupan wilayah bila validator."""
     return UserProfile(
         id=user.id,
         email=user.email,
         full_name=user.full_name,
         role=user.role,
         is_active=True,
+        scopes=get_validator_scopes(user),
+        created_at=datetime.now(UTC),
+    )
+
+
+@router.post(
+    "/validator-requests",
+    response_model=ValidatorRequestResponse,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="createValidatorRequest",
+)
+async def create_validator_request(
+    payload: ValidatorRequestCreate,
+    user: AuthenticatedUser = Depends(_require_warga),
+) -> ValidatorRequestResponse:
+    """Stub pengajuan peran validator oleh akun `warga` beserta bukti dokumen."""
+    return ValidatorRequestResponse(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        region_code=payload.region_code,
+        region_name=payload.region_name,
+        organization=payload.organization,
+        document_proof_url=payload.document_proof_url,
+        notes=payload.notes,
+        status=ValidatorRequestStatus.PENDING,
+        reviewed_by=None,
+        reviewed_at=None,
+        rejection_reason=None,
         created_at=datetime.now(UTC),
     )
