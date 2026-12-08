@@ -1,17 +1,26 @@
-# sigap_posko
+# SIGAP-Posko Flutter App (`app/`)
 
-A new Flutter project.
+Aplikasi lintas platform Flutter (`android`, `ios`, `web`) untuk **SIGAP-Posko**.
 
-## Getting Started
+## Versi SDK Terpin (Lokal & CI)
 
-This project is a starting point for a Flutter application.
+- **Flutter:** `3.47.9` (channel `stable`)
+- **Dart:** `3.13.7`
+- **Desain UI:** `package:material_ui/material_ui.dart` (`material_ui ^1.13.0`, kompatibel Flutter 3.47+ dan 3.50+)
 
-A few resources to get you started if this is your first Flutter project:
+Versi Flutter di atas disamakan dengan konfigurasi GitHub Actions pada `.github/workflows/app-ci.yml`.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Menjalankan & Memverifikasi
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+cd app
+flutter pub get
+flutter analyze --fatal-infos
+flutter test
+
+# Jalankan dengan data mock (default) di Chrome
+flutter run -d chrome --dart-define=USE_MOCK=true
+
+# Jalankan terhadap backend lokal
+flutter run -d chrome --dart-define=USE_MOCK=false --dart-define=API_BASE_URL=http://localhost:8000/api/v1
+```

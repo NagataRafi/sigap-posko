@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sigap_posko/app.dart';
@@ -75,5 +75,37 @@ void main() {
       ),
       findsOneWidget,
     );
+
+    // Verifikasi perpindahan tab Bottom Navigation & routing go_router dengan material_ui
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Peta'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Peta Evakuasi'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Checklist'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Checklist Kesiapsiagaan'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Posko'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Buka Layar Validator (07)'), findsOneWidget);
+
+    await tester.tap(find.text('Buka Layar Validator (07)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Validator Relawan'), findsOneWidget);
   });
 }

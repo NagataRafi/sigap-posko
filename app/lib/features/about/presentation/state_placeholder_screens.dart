@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/compliance/disclaimer_banner.dart';
 import '../../../core/compliance/freshness_badge.dart';

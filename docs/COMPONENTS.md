@@ -73,10 +73,11 @@ Seluruh paket klien Flutter yang dipilih bersifat open source dengan lisensi per
 
 | Paket / Aset | Versi Terpasang | Sumber | Lisensi | Catatan Kepatuhan |
 | :--- | :--- | :--- | :--- | :--- |
-| `flutter_riverpod` | `3.5.0` | https://github.com/rrousselGit/riverpod | MIT | Manajemen state & dependency injection |
-| `go_router` | `18.2.0` | https://github.com/flutter/packages/tree/main/packages/go_router | BSD-3-Clause | Routing deklaratif mobile (01–13) & web |
+| `material_ui` | `1.13.0` | https://github.com/flutter/packages/tree/main/packages/material_ui | BSD-3-Clause | Pustaka Material Design resmi terpisah (menggantikan `package:flutter/material.dart` yang deprecated sejak Flutter 3.47/3.50) |
+| `flutter_riverpod` | `3.5.0` | https://github.com/rrousselGit/riverpod | MIT | Manajemen state & dependency injection (sudah mendukung `material_ui`) |
+| `go_router` | `18.2.0` | https://github.com/flutter/packages/tree/main/packages/go_router | BSD-3-Clause | Routing deklaratif mobile (01–13) & web (sudah mendukung `material_ui`) |
 | `dio` | `5.11.1` | https://github.com/cfug/dio | MIT | Klien HTTP menuju backend SIGAP-Posko |
-| `flutter_map` | `8.4.0` | https://github.com/fleaflet/flutter_map | BSD-3-Clause | Peta berbasis OpenStreetMap (wajib atribusi `© OpenStreetMap contributors`) |
+| `flutter_map` | `8.4.0` | https://github.com/fleaflet/flutter_map | BSD-3-Clause | Peta berbasis OpenStreetMap (wajib atribusi `© OpenStreetMap contributors`). Catatan: `SimpleAttributionWidget`/`RichAttributionWidget` masih memakai `flutter/material.dart` lama; gunakan `AttributionBadge.osm()` milik aplikasi atau `MaterialUiCompatibilityBridge` bila memakai widget atribusi bawaan |
 | `latlong2` | `0.10.1` | https://github.com/ThexXTURBOXx/dart-latlong | Apache-2.0 | Kalkulasi koordinat lintang/bujur untuk `flutter_map` |
 | `geolocator` | `14.2.0` | https://github.com/baseflow/flutter-geolocator | MIT | Lokasi perangkat (`[CATATAN]`: di Android, pertimbangkan `forceAndroidLocationManager: true` agar tidak bergantung pada Google Play Services) |
 | `image_picker` | `1.2.4` | https://github.com/flutter/packages/tree/main/packages/image_picker | BSD-3-Clause | Pemilihan foto lapangan titik kumpul |

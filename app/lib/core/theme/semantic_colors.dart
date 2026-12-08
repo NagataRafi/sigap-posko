@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Warna semantik tambahan di luar `ColorScheme` Material 3,
 /// dipetakan langsung dari `docs/design/tokens.json`.

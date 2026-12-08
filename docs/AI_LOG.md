@@ -44,3 +44,19 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - CI: `.github/workflows/app-ci.yml`
   - Dokumentasi: `docs/COMPONENTS.md`, `docs/AI_LOG.md`
 - **Verifikasi:** `flutter analyze --fatal-infos` (0 issues), `flutter test` (5/5 lulus — 1 widget test Beranda mock + 4 unit test), dan uji jalan pada Chrome (`flutter run -d chrome --dart-define=USE_MOCK=true`). Emulator Android belum tersedia di mesin lokal (tidak ada AVD/system image lengkap dan ruang disk drive `C:` terbatas untuk mengunduh image emulator & cache Gradle).
+
+---
+
+## Sesi 3 — 2026-12-08
+
+- **Tanggal:** 2026-12-08 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Neon
+- **Peran & Lingkup Tugas:** Flutter engineer — perbaikan kegagalan CI `App CI / analyze-and-test` pada branch `feature/app-skeleton` (21 info `deprecated_member_use` akibat impor `package:flutter/material.dart` pada Flutter 3.50 di runner CI). Menambahkan dependensi langsung `material_ui` (`1.13.0`, lisensi BSD-3-Clause diverifikasi langsung dari pub.dev), menjalankan migrasi resmi `dart fix --apply --code=migrate_design_widgets` pada 21 berkas, mengaudit kompatibilitas `material_ui` pada seluruh paket langsung (mengidentifikasi `flutter_map 8.4.0` masih mengimpor `flutter/material.dart` hanya pada widget atribusi bawaan), menyamakan & mem-pin versi Flutter `3.47.9` (Dart `3.13.7`) di `.github/workflows/app-ci.yml` dan `README.md`/`app/README.md`, serta memperbarui `docs/COMPONENTS.md` dan `docs/AI_LOG.md`.
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah `server/` maupun `docs/design/`.
+  - Tidak menurunkan aturan lint (`--fatal-infos` tetap dipertahankan).
+- **Berkas yang Diubah:**
+  - `app/pubspec.yaml`, `app/pubspec.lock`, `app/README.md`, 21 berkas Dart di `app/lib/**` dan `app/test/beranda_widget_test.dart`
+  - `.github/workflows/app-ci.yml`, `README.md`, `docs/COMPONENTS.md`, `docs/AI_LOG.md`
+- **Verifikasi:** `flutter analyze --fatal-infos`, `flutter test`, uji jalan `flutter run -d chrome --dart-define=USE_MOCK=true` (termasuk navigasi bottom nav & routing), dan verifikasi status CI GitHub Actions pasca push.

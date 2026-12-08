@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Status publik titik kumpul sesuai kontrak API dan spesifikasi desain.
 ///
