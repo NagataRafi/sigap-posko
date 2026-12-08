@@ -1,0 +1,86 @@
+{
+  "disclaimer": "Daftar periksa ini bersifat panduan kesiapsiagaan komunitas, bukan instruksi evakuasi resmi. Ikuti selalu arahan PVMBG dan BPBD setempat.",
+  "groups": [
+    {
+      "hazard": "erupsi",
+      "level": "siaga",
+      "title": "Kesiapsiagaan Erupsi Gunung Api",
+      "items": [
+        {
+          "id": "erupsi-masker-kacamata",
+          "label": "Siapkan masker N95/medis dan kacamata pelindung abu vulkanik untuk setiap anggota keluarga.",
+          "priority": "wajib",
+          "vulnerable_tags": []
+        },
+        {
+          "id": "erupsi-dokumen-tas",
+          "label": "Masukkan dokumen penting (KTP, KK, buku kesehatan) ke dalam kantong kedap air di tas siaga.",
+          "priority": "wajib",
+          "vulnerable_tags": []
+        },
+        {
+          "id": "erupsi-lansia-obat",
+          "label": "Siapkan cadangan obat rutin minimal 7 hari dan alat bantu jalan untuk anggota lansia.",
+          "priority": "wajib",
+          "vulnerable_tags": ["lansia"]
+        },
+        {
+          "id": "erupsi-balita-kebutuhan",
+          "label": "Siapkan susu/makanan bayi, popok, selimut, dan masker ukuran anak.",
+          "priority": "wajib",
+          "vulnerable_tags": ["balita"]
+        },
+        {
+          "id": "erupsi-disabilitas-akses",
+          "label": "Tentukan rute menuju titik kumpul ramah disabilitas dan pendamping evakuasi.",
+          "priority": "wajib",
+          "vulnerable_tags": ["disabilitas"]
+        }
+      ]
+    },
+    {
+      "hazard": "gempa",
+      "level": "umum",
+      "title": "Kesiapsiagaan Gempa Bumi",
+      "items": [
+        {
+          "id": "gempa-tas-air",
+          "label": "Sediakan air minum kemasan minimal 3 liter per orang, senter, peluit, dan baterai cadangan.",
+          "priority": "wajib",
+          "vulnerable_tags": []
+        },
+        {
+          "id": "gempa-jalur-keluar",
+          "label": "Pastikan jalur keluar rumah bebas hambatan dan kunci pintu mudah dibuka tanpa kunci terpisah.",
+          "priority": "wajib",
+          "vulnerable_tags": ["lansia", "disabilitas"]
+        },
+        {
+          "id": "gempa-identitas-balita",
+          "label": "Pasang gelang/kartu kontak darurat keluarga pada tas atau pakaian balita.",
+          "priority": "dianjurkan",
+          "vulnerable_tags": ["balita"]
+        }
+      ]
+    },
+    {
+      "hazard": "longsor",
+      "level": "waspada",
+      "title": "Kesiapsiagaan Gerakan Tanah / Longsor",
+      "items": [
+        {
+          "id": "longsor-pantau-retakan",
+          "label": "Periksa retakan tanah baru, pintu/jendela yang sulit dibuka, dan aliran air keruh setelah hujan lebat.",
+          "priority": "wajib",
+          "vulnerable_tags": []
+        },
+        {
+          "id": "longsor-evakuasi-dini",
+          "label": "Rencanakan evakuasi lebih awal sebelum hujan lebat berkepanjangan untuk lansia, balita, dan penyandang disabilitas.",
+          "priority": "wajib",
+          "vulnerable_tags": ["lansia", "balita", "disabilitas"]
+        }
+      ]
+    }
+  ]
+}
