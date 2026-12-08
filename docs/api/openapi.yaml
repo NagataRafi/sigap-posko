@@ -1,0 +1,1301 @@
+openapi: 3.1.0
+info:
+  title: SIGAP-Posko API
+  version: 0.1.0-skeleton
+  summary: Kontrak API kerangka backend SIGAP-Posko (Kesiapsiagaan Bencana Geologi)
+  description: |
+    Kontrak API contract-first untuk SIGAP-Posko.
+    Seluruh endpoint menggunakan prefiks `/api/v1` dan format galat seragam
+    `{"error": {"code": "...", "message": "..."}}`.
+
+    **Aturan kepatuhan wajib:**
+    - Kredensial MAGMA (`MAGMA_APP_ID`, `MAGMA_SECRET_KEY`) hanya berada di server.
+    - Teks status/tingkat aktivitas MAGMA dikembalikan **apa adanya** (`raw_text`) tanpa skala risiko atau tafsir tambahan.
+    - Setiap item MAGMA menyertakan `source: "MAGMA Indonesia, PVMBG"`, `issued_at`, `fetched_at`, dan `freshness` (`fresh` | `cache` | `stale`).
+    - Status titik kumpul dibedakan secara eksplisit antara `community` (usulan komunitas) dan `verified_volunteer` (terverifikasi relawan; bukan status resmi pemerintah).
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Server pengembangan lokal
+  - url: https://{tunnel_host}/api/v1
+    description: Server via tunnel HTTPS
+    variables:
+      tunnel_host:
+        default: sigap-posko.example.org
+tags:
+  - name: Health
+    description: Pemeriksaan kesehatan layanan
+  - name: Auth
+    description: Registrasi, masuk, dan profil pengguna (warga, validator, admin)
+  - name: MAGMA
+    description: Proksi data status kebencanaan geologi dari MAGMA Indonesia, PVMBG
+  - name: Points
+    description: Titik kumpul evakuasi dan unggahan foto lapangan
+  - name: Route
+    description: Proksi rute evakuasi (OSRM/ORS) dengan cache TTL
+  - name: Checklists
+    description: Daftar periksa kesiapsiagaan dari data JSON statis
+  - name: Validator
+    description: Antrean verifikasi relawan dan jejak audit
+  - name: Posko
+    description: Pengelolaan logistik dan jadwal piket posko
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Cek kesehatan layanan backend
+      responses:
+        "200":
+          description: Layanan berjalan normal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerUser
+      summary: Daftar akun pengguna baru
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Akun berhasil dibuat (stub)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "409":
+          $ref: "#/components/responses/Error409"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginUser
+      summary: Masuk menggunakan email dan kata sandi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Autentikasi berhasil (stub)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: Ambil profil pengguna yang sedang masuk
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Profil pengguna aktif
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        "401":
+          $ref: "#/components/responses/Error401"
+
+  /magma/status:
+    get:
+      tags: [MAGMA]
+      operationId: getMagmaStatus
+      summary: Ambil daftar status aktivitas geologi MAGMA (verbatim)
+      description: |
+        Mengembalikan data status kebencanaan geologi dari cache server atau sumber MAGMA.
+        Server menegakkan batas login maksimal 1x/jam dan jarak permintaan upstream minimal 3 detik.
+        Teks status (`raw_text`) dikembalikan apa adanya tanpa skala atau interpretasi sendiri.
+      parameters:
+        - name: type
+          in: query
+          required: false
+          description: Filter jenis ancaman geologi (mis. `gunung_api`, `gempa_bumi`, `gerakan_tanah`)
+          schema:
+            type: string
+        - name: region
+          in: query
+          required: false
+          description: Filter wilayah/provinsi/kabupaten (pencocokan substring tidak peka huruf besar/kecil)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Daftar item status MAGMA
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MagmaStatusListResponse"
+        "429":
+          $ref: "#/components/responses/Error429"
+        "503":
+          $ref: "#/components/responses/Error503"
+
+  /points:
+    get:
+      tags: [Points]
+      operationId: listAssemblyPoints
+      summary: Daftar titik kumpul berdasarkan koordinat, radius, dan status
+      parameters:
+        - name: lat
+          in: query
+          required: false
+          description: Lintang pusat pencarian (WGS84)
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          required: false
+          description: Bujur pusat pencarian (WGS84)
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+        - name: radius_km
+          in: query
+          required: false
+          description: Radius pencarian dalam kilometer
+          schema:
+            type: number
+            format: double
+            minimum: 0.1
+            maximum: 100
+            default: 10
+        - name: status
+          in: query
+          required: false
+          description: Filter status titik kumpul (`community` atau `verified_volunteer`)
+          schema:
+            $ref: "#/components/schemas/PublicPointStatus"
+        - name: accessible_only
+          in: query
+          required: false
+          description: Jika true, hanya kembalikan titik dengan akses disabilitas
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Daftar titik kumpul beserta ringkasan kapasitas terpisah per status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssemblyPointListResponse"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+    post:
+      tags: [Points]
+      operationId: createAssemblyPoint
+      summary: Usulkan titik kumpul baru (status awal selalu `community`)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssemblyPointCreateRequest"
+      responses:
+        "201":
+          description: Usulan titik kumpul berhasil dicatat dengan status `community`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssemblyPointDetail"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+  /points/{id}:
+    get:
+      tags: [Points]
+      operationId: getAssemblyPoint
+      summary: Detail satu titik kumpul beserta daftar foto
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: Detail titik kumpul
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssemblyPointDetail"
+        "404":
+          $ref: "#/components/responses/Error404"
+
+  /points/{id}/photos:
+    post:
+      tags: [Points]
+      operationId: uploadPointPhoto
+      summary: Unggah foto titik kumpul (JPEG/PNG saja, batas ukuran, di-encode ulang)
+      description: |
+        Menerima `multipart/form-data` dengan berkas gambar JPEG atau PNG.
+        Server memvalidasi ukuran maksimal, memeriksa tanda tangan biner gambar, dan
+        melakukan encode ulang untuk menghapus metadata EXIF/payload berbahaya.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Berkas gambar JPEG atau PNG (maksimal sesuai batas server, default 5 MB)
+      responses:
+        "201":
+          description: Foto tervalidasi dan di-encode ulang
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointPhotoResponse"
+        "400":
+          $ref: "#/components/responses/Error400"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "413":
+          $ref: "#/components/responses/Error413"
+        "415":
+          $ref: "#/components/responses/Error415"
+
+  /route:
+    get:
+      tags: [Route]
+      operationId: getEvacuationRoute
+      summary: Hitung rute evakuasi menuju titik kumpul (proksi OSRM/ORS + cache)
+      parameters:
+        - name: from_lat
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -90
+            maximum: 90
+        - name: from_lng
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+            minimum: -180
+            maximum: 180
+        - name: to_point_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: mode
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [foot, car]
+            default: foot
+      responses:
+        "200":
+          description: Rute evakuasi (stub) beserta atribusi OpenStreetMap
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteResponse"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+  /checklists:
+    get:
+      tags: [Checklists]
+      operationId: getChecklists
+      summary: Ambil daftar periksa kesiapsiagaan dari berkas JSON statis
+      parameters:
+        - name: hazard
+          in: query
+          required: false
+          description: Jenis ancaman (`erupsi`, `gempa`, `longsor`)
+          schema:
+            type: string
+        - name: level
+          in: query
+          required: false
+          description: Level/fase kesiapsiagaan opsional (mis. `siaga`, `waspada`, `umum`)
+          schema:
+            type: string
+        - name: vulnerable
+          in: query
+          required: false
+          description: Filter kelompok rentan dipisahkan koma (mis. `lansia,balita,disabilitas`)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Daftar periksa kesiapsiagaan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChecklistResponse"
+
+  /validator/queue:
+    get:
+      tags: [Validator]
+      operationId: getValidatorQueue
+      summary: Ambil antrean usulan titik kumpul yang menunggu verifikasi relawan
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Daftar usulan berstatus `community`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidatorQueueResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+
+  /validator/points/{id}/approve:
+    post:
+      tags: [Validator]
+      operationId: approveAssemblyPoint
+      summary: Setujui usulan titik kumpul menjadi `verified_volunteer`
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ValidatorApproveRequest"
+      responses:
+        "200":
+          description: Titik kumpul disetujui sebagai terverifikasi relawan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationDecisionResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+
+  /validator/points/{id}/reject:
+    post:
+      tags: [Validator]
+      operationId: rejectAssemblyPoint
+      summary: Tolak usulan titik kumpul dengan alasan wajib
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ValidatorRejectRequest"
+      responses:
+        "200":
+          description: Usulan titik kumpul ditolak dan dicatat di log audit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationDecisionResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+  /validator/audit:
+    get:
+      tags: [Validator]
+      operationId: getValidatorAuditLog
+      summary: Riwayat audit persetujuan dan penolakan titik kumpul
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Daftar log audit verifikasi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationAuditResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+
+  /posko/{id}/logistics:
+    get:
+      tags: [Posko]
+      operationId: getPoskoLogistics
+      summary: Ambil daftar stok logistik posko
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: Data logistik posko
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PoskoLogisticsResponse"
+        "404":
+          $ref: "#/components/responses/Error404"
+
+    put:
+      tags: [Posko]
+      operationId: updatePoskoLogistics
+      summary: Perbarui daftar stok logistik posko
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PoskoLogisticsUpdateRequest"
+      responses:
+        "200":
+          description: Data logistik posko diperbarui (stub)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PoskoLogisticsResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+  /posko/{id}/shifts:
+    get:
+      tags: [Posko]
+      operationId: getPoskoShifts
+      summary: Ambil daftar jadwal piket relawan posko
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: Daftar piket posko
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PoskoShiftsResponse"
+        "404":
+          $ref: "#/components/responses/Error404"
+
+    put:
+      tags: [Posko]
+      operationId: updatePoskoShifts
+      summary: Perbarui daftar jadwal piket relawan posko
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PoskoShiftsUpdateRequest"
+      responses:
+        "200":
+          description: Jadwal piket posko diperbarui (stub)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PoskoShiftsResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      description: UUID sumber daya
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Error400:
+      description: Permintaan tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error401:
+      description: Autentikasi diperlukan atau token tidak valid
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error403:
+      description: Akses ditolak untuk peran pengguna ini
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error404:
+      description: Sumber daya tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error409:
+      description: Konflik data
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error413:
+      description: Ukuran berkas melebihi batas yang diizinkan
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error415:
+      description: Tipe media berkas tidak didukung (hanya JPEG/PNG)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error422:
+      description: Validasi masukan gagal
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error429:
+      description: Batas frekuensi permintaan terlampaui
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Error503:
+      description: Layanan upstream tidak tersedia
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          examples: [VALIDATION_ERROR, UNAUTHORIZED, RATE_LIMITED]
+        message:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+
+    HealthResponse:
+      type: object
+      required: [status, service, version, magma_mode, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        service:
+          type: string
+          examples: [sigap-posko-server]
+        version:
+          type: string
+        magma_mode:
+          type: string
+          enum: [mock, real]
+        timestamp:
+          type: string
+          format: date-time
+
+    UserRole:
+      type: string
+      enum: [warga, validator, admin]
+
+    RegisterRequest:
+      type: object
+      required: [email, password, full_name]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        role:
+          $ref: "#/components/schemas/UserRole"
+          default: warga
+          description: Peran pengguna. Default `warga`.
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+
+    UserProfile:
+      type: object
+      required: [id, email, full_name, role, is_active, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        full_name:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        is_active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    AuthTokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, user]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          const: bearer
+        expires_in:
+          type: integer
+          description: Masa berlaku token dalam detik
+        user:
+          $ref: "#/components/schemas/UserProfile"
+
+    Coordinates:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+
+    Freshness:
+      type: string
+      enum: [fresh, cache, stale]
+
+    MagmaStatusItem:
+      type: object
+      required:
+        - id
+        - source
+        - issued_at
+        - fetched_at
+        - freshness
+        - raw_text
+        - name
+        - hazard_type
+        - region
+        - coordinates
+        - is_sample
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+          const: "MAGMA Indonesia, PVMBG"
+        issued_at:
+          type: string
+          format: date-time
+        fetched_at:
+          type: string
+          format: date-time
+        freshness:
+          $ref: "#/components/schemas/Freshness"
+        raw_text:
+          type: string
+          description: Teks sumber asli dari MAGMA apa adanya, tanpa interpretasi atau skala risiko sendiri.
+        name:
+          type: string
+          description: Nama lokasi/gunung/objek pemantauan
+        hazard_type:
+          type: string
+          description: Jenis ancaman geologi (mis. gunung_api, gempa_bumi, gerakan_tanah)
+        region:
+          type: string
+        coordinates:
+          $ref: "#/components/schemas/Coordinates"
+        is_sample:
+          type: boolean
+          description: True jika berasal dari MockMagmaClient (data contoh)
+        sample_label:
+          type: ["string", "null"]
+          description: Label eksplisit untuk data contoh
+
+    MagmaStatusListResponse:
+      type: object
+      required: [mode, disclaimer, fetched_at, items]
+      properties:
+        mode:
+          type: string
+          enum: [mock, real]
+        disclaimer:
+          type: string
+          examples: ["Bukan kanal peringatan resmi. Rujuk selalu informasi resmi PVMBG/MAGMA Indonesia dan BPBD setempat."]
+        fetched_at:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MagmaStatusItem"
+
+    PublicPointStatus:
+      type: string
+      enum: [community, verified_volunteer]
+
+    PointStatus:
+      type: string
+      enum: [community, verified_volunteer, rejected]
+
+    PointCategory:
+      type: string
+      enum: [balai_desa, lapangan, sekolah, masjid, posko, lainnya]
+
+    PointPhotoResponse:
+      type: object
+      required: [id, point_id, content_type, size_bytes, width, height, url, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png]
+        size_bytes:
+          type: integer
+          minimum: 1
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        url:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    AssemblyPointSummary:
+      type: object
+      required:
+        - id
+        - name
+        - status
+        - status_label
+        - category
+        - capacity
+        - has_water
+        - has_sanitation
+        - is_disability_accessible
+        - coordinates
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/PointStatus"
+        status_label:
+          type: string
+          description: Label ramah pengguna non-resmi (mis. "Terverifikasi Relawan" atau "Usulan Komunitas (Menunggu Verifikasi)")
+        category:
+          $ref: "#/components/schemas/PointCategory"
+        capacity:
+          type: integer
+          minimum: 0
+        has_water:
+          type: boolean
+        has_sanitation:
+          type: boolean
+        is_disability_accessible:
+          type: boolean
+        address:
+          type: ["string", "null"]
+        coordinates:
+          $ref: "#/components/schemas/Coordinates"
+        distance_km:
+          type: ["number", "null"]
+          format: double
+        verified_at:
+          type: ["string", "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    AssemblyPointDetail:
+      allOf:
+        - $ref: "#/components/schemas/AssemblyPointSummary"
+        - type: object
+          required: [photos]
+          properties:
+            description:
+              type: ["string", "null"]
+            created_by:
+              type: ["string", "null"]
+              format: uuid
+            verified_by:
+              type: ["string", "null"]
+              format: uuid
+            photos:
+              type: array
+              items:
+                $ref: "#/components/schemas/PointPhotoResponse"
+
+    StatusCapacitySummary:
+      type: object
+      required: [count, total_capacity]
+      properties:
+        count:
+          type: integer
+          minimum: 0
+        total_capacity:
+          type: integer
+          minimum: 0
+
+    AssemblyPointListResponse:
+      type: object
+      required: [items, summary_by_status]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssemblyPointSummary"
+        summary_by_status:
+          type: object
+          description: Ringkasan jumlah titik dan kapasitas dipisah tegas per status agar usulan komunitas tidak tercampur dengan titik terverifikasi relawan.
+          required: [community, verified_volunteer]
+          properties:
+            community:
+              $ref: "#/components/schemas/StatusCapacitySummary"
+            verified_volunteer:
+              $ref: "#/components/schemas/StatusCapacitySummary"
+
+    AssemblyPointCreateRequest:
+      type: object
+      required: [name, category, capacity, coordinates]
+      properties:
+        name:
+          type: string
+          minLength: 3
+          maxLength: 160
+        description:
+          type: ["string", "null"]
+          maxLength: 1000
+        category:
+          $ref: "#/components/schemas/PointCategory"
+        capacity:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        has_water:
+          type: boolean
+          default: false
+        has_sanitation:
+          type: boolean
+          default: false
+        is_disability_accessible:
+          type: boolean
+          default: false
+        address:
+          type: ["string", "null"]
+          maxLength: 300
+        coordinates:
+          $ref: "#/components/schemas/Coordinates"
+
+    GeoJsonLineString:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          const: LineString
+        coordinates:
+          type: array
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+              format: double
+
+    RouteResponse:
+      type: object
+      required:
+        - to_point_id
+        - mode
+        - distance_meters
+        - duration_seconds
+        - geometry
+        - provider
+        - cached
+        - attribution
+      properties:
+        to_point_id:
+          type: string
+          format: uuid
+        mode:
+          type: string
+          enum: [foot, car]
+        distance_meters:
+          type: number
+          format: double
+        duration_seconds:
+          type: number
+          format: double
+        geometry:
+          $ref: "#/components/schemas/GeoJsonLineString"
+        provider:
+          type: string
+          examples: [osrm-stub, ors]
+        cached:
+          type: boolean
+        attribution:
+          type: string
+          const: "© OpenStreetMap contributors"
+
+    ChecklistItem:
+      type: object
+      required: [id, label, priority, vulnerable_tags]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        priority:
+          type: string
+          enum: [wajib, dianjurkan]
+        vulnerable_tags:
+          type: array
+          items:
+            type: string
+
+    ChecklistGroup:
+      type: object
+      required: [hazard, level, title, items]
+      properties:
+        hazard:
+          type: string
+        level:
+          type: string
+        title:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChecklistItem"
+
+    ChecklistResponse:
+      type: object
+      required: [disclaimer, groups]
+      properties:
+        disclaimer:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChecklistGroup"
+
+    ValidatorQueueResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AssemblyPointDetail"
+
+    ValidatorApproveRequest:
+      type: object
+      properties:
+        notes:
+          type: ["string", "null"]
+          maxLength: 500
+        checklist_snapshot:
+          type: ["object", "null"]
+          additionalProperties:
+            type: boolean
+
+    ValidatorRejectRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+
+    ValidationDecisionResponse:
+      type: object
+      required: [point_id, previous_status, new_status, action, validator_id, decided_at]
+      properties:
+        point_id:
+          type: string
+          format: uuid
+        previous_status:
+          $ref: "#/components/schemas/PointStatus"
+        new_status:
+          $ref: "#/components/schemas/PointStatus"
+        action:
+          type: string
+          enum: [approve, reject]
+        reason:
+          type: ["string", "null"]
+        validator_id:
+          type: string
+          format: uuid
+        decided_at:
+          type: string
+          format: date-time
+
+    ValidationLogItem:
+      type: object
+      required: [id, point_id, validator_id, action, previous_status, new_status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        validator_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [approve, reject]
+        previous_status:
+          $ref: "#/components/schemas/PointStatus"
+        new_status:
+          $ref: "#/components/schemas/PointStatus"
+        reason:
+          type: ["string", "null"]
+        checklist_snapshot:
+          type: ["object", "null"]
+          additionalProperties:
+            type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    ValidationAuditResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ValidationLogItem"
+
+    StockStatus:
+      type: string
+      enum: [aman, menipis, habis]
+
+    PoskoLogisticItem:
+      type: object
+      required: [item_code, item_name, quantity, unit, stock_status]
+      properties:
+        item_code:
+          type: string
+          minLength: 1
+          maxLength: 50
+        item_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          default: umum
+        quantity:
+          type: integer
+          minimum: 0
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 30
+        stock_status:
+          $ref: "#/components/schemas/StockStatus"
+
+    PoskoLogisticsResponse:
+      type: object
+      required: [posko_id, posko_name, items, updated_at]
+      properties:
+        posko_id:
+          type: string
+          format: uuid
+        posko_name:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PoskoLogisticItem"
+        updated_at:
+          type: string
+          format: date-time
+
+    PoskoLogisticsUpdateRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PoskoLogisticItem"
+
+    PoskoShiftItem:
+      type: object
+      required: [shift_name, volunteer_name, role_label, starts_at, ends_at]
+      properties:
+        shift_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        volunteer_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        role_label:
+          type: string
+          minLength: 1
+          maxLength: 80
+        contact_phone:
+          type: ["string", "null"]
+          maxLength: 40
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        notes:
+          type: ["string", "null"]
+          maxLength: 300
+
+    PoskoShiftsResponse:
+      type: object
+      required: [posko_id, posko_name, shifts, updated_at]
+      properties:
+        posko_id:
+          type: string
+          format: uuid
+        posko_name:
+          type: string
+        shifts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PoskoShiftItem"
+        updated_at:
+          type: string
+          format: date-time
+
+    PoskoShiftsUpdateRequest:
+      type: object
+      required: [shifts]
+      properties:
+        shifts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PoskoShiftItem"
