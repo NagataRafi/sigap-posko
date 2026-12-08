@@ -10,7 +10,7 @@ Monorepo **SIGAP-Posko** — aplikasi kesiapsiagaan bencana geologi berbasis dat
 
 ```text
 sigap-posko/
-├── app/                     # Milik tim frontend Flutter (belum dibuat oleh backend)
+├── app/                     # Aplikasi Flutter lintas platform (Android, iOS, Web)
 ├── server/                  # Backend FastAPI (Python 3.12) + SQLAlchemy 2.0 async + Alembic
 │   ├── app/
 │   │   ├── main.py
@@ -82,6 +82,23 @@ pip-audit -r requirements.txt
 Menjalankan server dev lokal:
 ```bash
 uvicorn app.main:app --reload --port 8000
+```
+
+---
+
+## Pengembangan & Pengujian Klien Flutter (`app/`)
+
+Versi SDK terpin (disamakan antara lingkungan lokal dan CI `.github/workflows/app-ci.yml`):
+- **Flutter:** `3.47.9` (`stable`)
+- **Dart:** `3.13.7`
+- **Material UI:** `material_ui` (`package:material_ui/material_ui.dart`)
+
+```bash
+cd app
+flutter pub get
+flutter analyze --fatal-infos
+flutter test
+flutter run -d chrome --dart-define=USE_MOCK=true
 ```
 
 ---

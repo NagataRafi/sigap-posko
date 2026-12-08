@@ -64,3 +64,27 @@ Komponen berikut berjalan sebagai **proses/kontainer terpisah** yang diakses mel
 2. **Paket sistem kontainer Debian (`LGPL`/`GPL`)**: hanya ada di dalam image dasar `python:3.12-slim` untuk menjalankan Python dan pustaka sistem Pillow (`libjpeg62-turbo`, `libpng16-16`, `zlib1g`).
 3. **`certifi` (`MPL-2.0`)**: dependensi transitif bundel sertifikat CA untuk `httpx` (copyleft tingkat berkas, aman digunakan tanpa memengaruhi lisensi proyek).
 4. **Tidak ada layanan proprietary / Firebase** yang digunakan pada seluruh arsitektur backend.
+
+---
+
+## 5. Dependensi Klien Flutter (`app/pubspec.yaml`)
+
+Seluruh paket klien Flutter yang dipilih bersifat open source dengan lisensi permisif (**MIT**, **BSD-3-Clause**, **Apache-2.0**) serta font berlisensi terbuka (**SIL OFL 1.1**). **Tidak menggunakan Google Maps dan tidak menggunakan Firebase.**
+
+| Paket / Aset | Versi Terpasang | Sumber | Lisensi | Catatan Kepatuhan |
+| :--- | :--- | :--- | :--- | :--- |
+| `material_ui` | `1.13.0` | https://github.com/flutter/packages/tree/main/packages/material_ui | BSD-3-Clause | Pustaka Material Design resmi terpisah (menggantikan `package:flutter/material.dart` yang deprecated sejak Flutter 3.47/3.50) |
+| `flutter_riverpod` | `3.5.0` | https://github.com/rrousselGit/riverpod | MIT | Manajemen state & dependency injection (sudah mendukung `material_ui`) |
+| `go_router` | `18.2.0` | https://github.com/flutter/packages/tree/main/packages/go_router | BSD-3-Clause | Routing deklaratif mobile (01–13) & web (sudah mendukung `material_ui`) |
+| `dio` | `5.11.1` | https://github.com/cfug/dio | MIT | Klien HTTP menuju backend SIGAP-Posko |
+| `flutter_map` | `8.4.0` | https://github.com/fleaflet/flutter_map | BSD-3-Clause | Peta berbasis OpenStreetMap (wajib atribusi `© OpenStreetMap contributors`). Catatan: `SimpleAttributionWidget`/`RichAttributionWidget` masih memakai `flutter/material.dart` lama; gunakan `AttributionBadge.osm()` milik aplikasi atau `MaterialUiCompatibilityBridge` bila memakai widget atribusi bawaan |
+| `latlong2` | `0.10.1` | https://github.com/ThexXTURBOXx/dart-latlong | Apache-2.0 | Kalkulasi koordinat lintang/bujur untuk `flutter_map` |
+| `geolocator` | `14.2.0` | https://github.com/baseflow/flutter-geolocator | MIT | Lokasi perangkat (`[CATATAN]`: di Android, pertimbangkan `forceAndroidLocationManager: true` agar tidak bergantung pada Google Play Services) |
+| `image_picker` | `1.2.4` | https://github.com/flutter/packages/tree/main/packages/image_picker | BSD-3-Clause | Pemilihan foto lapangan titik kumpul |
+| `flutter_secure_storage` | `11.2.0` | https://github.com/mogol/flutter_secure_storage | BSD-3-Clause | Penyimpanan aman JWT sesi pengguna di klien |
+| `shared_preferences` | `2.5.6` | https://github.com/flutter/packages/tree/main/packages/shared_preferences | BSD-3-Clause | Cache luring sederhana berbasis key-value |
+| `cupertino_icons` | `1.0.9` | https://github.com/flutter/packages/tree/main/third_party/packages/cupertino_icons | MIT | Ikon bawaan platform iOS/Cupertino |
+| `flutter_lints` *(dev)* | `6.0.0` | https://github.com/flutter/packages/tree/main/packages/flutter_lints | BSD-3-Clause | Aturan lint statis Dart/Flutter |
+| **Font `Inter`** *(aset lokal `app/assets/fonts/inter/`)* | `4.1` | https://github.com/rsms/inter | SIL OFL 1.1 | Tipografi utama (`Regular`, `Medium`, `SemiBold`, `Bold` + `OFL.txt`) |
+
+> **Pemeriksaan Kepatuhan Klien Flutter:** **Tidak ada** paket GPL/LGPL, **tidak ada** Google Maps SDK, **tidak ada** Firebase SDK, dan **tidak ada** kredensial MAGMA di sisi klien.
