@@ -77,6 +77,8 @@ class AssemblyPoint(Base):
         Boolean, nullable=False, default=False, server_default="false"
     )
     address: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    region_code: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    region_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     location: Mapped[Any] = mapped_column(
         Geography(geometry_type="POINT", srid=4326, spatial_index=True),
         nullable=False,

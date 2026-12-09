@@ -29,6 +29,24 @@ class ValidationAction(StrEnum):
     REJECT = "reject"
 
 
+class ValidatorRequestStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class PointReportType(StrEnum):
+    SIGN_FADED = "sign_faded"
+    ROUTE_BLOCKED = "route_blocked"
+    CAPACITY_CHANGED = "capacity_changed"
+    OTHER = "other"
+
+
+class PointReportStatus(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
 class StockStatus(StrEnum):
     AMAN = "aman"
     MENIPIS = "menipis"

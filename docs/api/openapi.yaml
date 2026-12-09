@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: SIGAP-Posko API
-  version: 0.1.0-skeleton
-  summary: Kontrak API kerangka backend SIGAP-Posko (Kesiapsiagaan Bencana Geologi)
+  version: 0.2.0-skeleton
+  summary: Kontrak API v2 kerangka backend SIGAP-Posko (Kesiapsiagaan Bencana Geologi)
   description: |
-    Kontrak API contract-first untuk SIGAP-Posko.
+    Kontrak API contract-first (revisi v2) untuk SIGAP-Posko.
     Seluruh endpoint menggunakan prefiks `/api/v1` dan format galat seragam
     `{"error": {"code": "...", "message": "..."}}`.
 
@@ -13,6 +13,9 @@ info:
     - Teks status/tingkat aktivitas MAGMA dikembalikan **apa adanya** (`raw_text`) tanpa skala risiko atau tafsir tambahan.
     - Setiap item MAGMA menyertakan `source: "MAGMA Indonesia, PVMBG"`, `issued_at`, `fetched_at`, dan `freshness` (`fresh` | `cache` | `stale`).
     - Status titik kumpul dibedakan secara eksplisit antara `community` (usulan komunitas) dan `verified_volunteer` (terverifikasi relawan; bukan status resmi pemerintah).
+    - Registrasi publik (`/auth/register`) hanya menghasilkan peran `warga`; kenaikan menjadi `validator` melalui pengajuan dan persetujuan `admin` (akun `admin` dibuat lewat seed/environment, bukan API publik).
+    - Kewenangan `validator` dibatasi pada cakupan wilayah (`validator_scope`); `admin` bebas lintas wilayah.
+    - Persetujuan titik wajib memuat checklist fisik lengkap 6 butir yang disimpan ke `validation_logs`.
 servers:
   - url: http://localhost:8000/api/v1
     description: Server pengembangan lokal
@@ -25,7 +28,9 @@ tags:
   - name: Health
     description: Pemeriksaan kesehatan layanan
   - name: Auth
-    description: Registrasi, masuk, dan profil pengguna (warga, validator, admin)
+    description: Registrasi publik (khusus warga), masuk, profil pengguna, dan pengajuan peran validator
+  - name: Admin
+    description: Persetujuan/penolakan pengajuan validator oleh admin (akun admin dibuat lewat seed/env)
   - name: MAGMA
     description: Proksi data status kebencanaan geologi dari MAGMA Indonesia, PVMBG
   - name: Points
@@ -57,7 +62,10 @@ paths:
     post:
       tags: [Auth]
       operationId: registerUser
-      summary: Daftar akun pengguna baru
+      summary: Daftar akun pengguna baru publik (selalu berperan `warga`)
+      description: |
+        Registrasi publik hanya menghasilkan peran `warga`. Pengiriman field peran tambahan
+        ditolak dengan HTTP 422. Dibatasi pembatas laju per IP.
       requestBody:
         required: true
         content:
@@ -66,7 +74,7 @@ paths:
               $ref: "#/components/schemas/RegisterRequest"
       responses:
         "201":
-          description: Akun berhasil dibuat (stub)
+          description: Akun warga berhasil dibuat (stub)
           content:
             application/json:
               schema:
@@ -77,12 +85,15 @@ paths:
           $ref: "#/components/responses/Error409"
         "422":
           $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
 
   /auth/login:
     post:
       tags: [Auth]
       operationId: loginUser
       summary: Masuk menggunakan email dan kata sandi
+      description: Autentikasi akun pengguna dengan pembatas laju per IP dan akun.
       requestBody:
         required: true
         content:
@@ -100,12 +111,14 @@ paths:
           $ref: "#/components/responses/Error401"
         "422":
           $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
 
   /auth/me:
     get:
       tags: [Auth]
       operationId: getCurrentUser
-      summary: Ambil profil pengguna yang sedang masuk
+      summary: Ambil profil pengguna yang sedang masuk beserta cakupan wilayah (jika validator)
       security:
         - BearerAuth: []
       responses:
@@ -117,6 +130,121 @@ paths:
                 $ref: "#/components/schemas/UserProfile"
         "401":
           $ref: "#/components/responses/Error401"
+
+  /auth/validator-requests:
+    post:
+      tags: [Auth]
+      operationId: createValidatorRequest
+      summary: Ajukan peran validator relawan dengan bukti dokumen (auth warga)
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ValidatorRequestCreate"
+      responses:
+        "201":
+          description: Pengajuan peran validator tercatat dengan status `pending`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidatorRequestResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+  /admin/validator-requests:
+    get:
+      tags: [Admin]
+      operationId: listValidatorRequests
+      summary: Daftar pengajuan peran validator (khusus admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filter status pengajuan (`pending`, `approved`, `rejected`)
+          schema:
+            $ref: "#/components/schemas/ValidatorRequestStatus"
+      responses:
+        "200":
+          description: Daftar pengajuan validator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidatorRequestListResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+
+  /admin/validator-requests/{id}/approve:
+    post:
+      tags: [Admin]
+      operationId: approveValidatorRequest
+      summary: Setujui pengajuan validator dan tetapkan cakupan wilayah (khusus admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminValidatorRequestApproveRequest"
+      responses:
+        "200":
+          description: Pengajuan validator disetujui
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidatorRequestResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+
+  /admin/validator-requests/{id}/reject:
+    post:
+      tags: [Admin]
+      operationId: rejectValidatorRequest
+      summary: Tolak pengajuan validator dengan alasan wajib (khusus admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminValidatorRequestRejectRequest"
+      responses:
+        "200":
+          description: Pengajuan validator ditolak
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidatorRequestResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
 
   /magma/status:
     get:
@@ -292,6 +420,39 @@ paths:
           $ref: "#/components/responses/Error413"
         "415":
           $ref: "#/components/responses/Error415"
+        "429":
+          $ref: "#/components/responses/Error429"
+
+  /points/{id}/reports:
+    post:
+      tags: [Points]
+      operationId: createPointReport
+      summary: Laporkan kondisi titik kumpul (auth warga, dibatasi pembatas laju per IP/akun)
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PointReportCreateRequest"
+      responses:
+        "201":
+          description: Laporan kondisi titik berhasil dicatat dengan status `open`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointReportResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "404":
+          $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
+        "429":
+          $ref: "#/components/responses/Error429"
 
   /route:
     get:
@@ -376,12 +537,12 @@ paths:
     get:
       tags: [Validator]
       operationId: getValidatorQueue
-      summary: Ambil antrean usulan titik kumpul yang menunggu verifikasi relawan
+      summary: Ambil antrean usulan titik kumpul dalam cakupan wilayah validator (admin bebas)
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Daftar usulan berstatus `community`
+          description: Daftar usulan berstatus `community` sesuai `validator_scope`
           content:
             application/json:
               schema:
@@ -395,13 +556,18 @@ paths:
     post:
       tags: [Validator]
       operationId: approveAssemblyPoint
-      summary: Setujui usulan titik kumpul menjadi `verified_volunteer`
+      summary: Setujui usulan titik kumpul menjadi `verified_volunteer` dengan checklist wajib 6 item
+      description: |
+        Wajib menyertakan `checklist` lengkap (6 butir boolean) yang seluruhnya disimpan pada
+        `validation_logs`. Tanpa checklist lengkap mengembalikan HTTP 422. Validator hanya dapat
+        menyetujui titik dalam `validator_scope`-nya (di luar wilayah mengembalikan HTTP 403);
+        admin bebas lintas wilayah.
       security:
         - BearerAuth: []
       parameters:
         - $ref: "#/components/parameters/ResourceId"
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
@@ -419,12 +585,14 @@ paths:
           $ref: "#/components/responses/Error403"
         "404":
           $ref: "#/components/responses/Error404"
+        "422":
+          $ref: "#/components/responses/Error422"
 
   /validator/points/{id}/reject:
     post:
       tags: [Validator]
       operationId: rejectAssemblyPoint
-      summary: Tolak usulan titik kumpul dengan alasan wajib
+      summary: Tolak usulan titik kumpul dalam cakupan wilayah validator dengan alasan wajib
       security:
         - BearerAuth: []
       parameters:
@@ -455,16 +623,42 @@ paths:
     get:
       tags: [Validator]
       operationId: getValidatorAuditLog
-      summary: Riwayat audit persetujuan dan penolakan titik kumpul
+      summary: Riwayat audit persetujuan dan penolakan titik kumpul sesuai cakupan wilayah
       security:
         - BearerAuth: []
       responses:
         "200":
-          description: Daftar log audit verifikasi
+          description: Daftar log audit verifikasi (memuat checklist lengkap)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ValidationAuditResponse"
+        "401":
+          $ref: "#/components/responses/Error401"
+        "403":
+          $ref: "#/components/responses/Error403"
+
+  /validator/reports:
+    get:
+      tags: [Validator]
+      operationId: getValidatorReports
+      summary: Daftar laporan kondisi titik di bawah cakupan wilayah validator (admin bebas)
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filter status laporan (`open` atau `resolved`)
+          schema:
+            $ref: "#/components/schemas/PointReportStatus"
+      responses:
+        "200":
+          description: Daftar laporan kondisi titik sesuai wilayah validator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointReportListResponse"
         "401":
           $ref: "#/components/responses/Error401"
         "403":
@@ -684,9 +878,30 @@ components:
       type: string
       enum: [warga, validator, admin]
 
+    ValidatorRequestStatus:
+      type: string
+      enum: [pending, approved, rejected]
+
+    ValidatorScopeItem:
+      type: object
+      required: [region_code, region_name]
+      properties:
+        region_code:
+          type: string
+          minLength: 2
+          maxLength: 32
+          examples: ["34.04"]
+        region_name:
+          type: string
+          minLength: 2
+          maxLength: 160
+          examples: ["Kabupaten Sleman, DI Yogyakarta"]
+
     RegisterRequest:
       type: object
+      additionalProperties: false
       required: [email, password, full_name]
+      description: Registrasi publik hanya menghasilkan peran `warga`; field tambahan seperti `role` ditolak (422).
       properties:
         email:
           type: string
@@ -699,10 +914,6 @@ components:
           type: string
           minLength: 2
           maxLength: 120
-        role:
-          $ref: "#/components/schemas/UserRole"
-          default: warga
-          description: Peran pengguna. Default `warga`.
 
     LoginRequest:
       type: object
@@ -731,6 +942,11 @@ components:
           $ref: "#/components/schemas/UserRole"
         is_active:
           type: boolean
+        scopes:
+          type: array
+          description: Daftar cakupan wilayah validator (`validator_scope`); kosong untuk warga/admin.
+          items:
+            $ref: "#/components/schemas/ValidatorScopeItem"
         created_at:
           type: string
           format: date-time
@@ -749,6 +965,98 @@ components:
           description: Masa berlaku token dalam detik
         user:
           $ref: "#/components/schemas/UserProfile"
+
+    ValidatorRequestCreate:
+      type: object
+      required: [region_code, region_name, organization, document_proof_url]
+      properties:
+        region_code:
+          type: string
+          minLength: 2
+          maxLength: 32
+        region_name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        organization:
+          type: string
+          minLength: 2
+          maxLength: 160
+        document_proof_url:
+          type: string
+          minLength: 5
+          maxLength: 500
+          description: URL atau referensi bukti dokumen relawan / surat tugas.
+        notes:
+          type: ["string", "null"]
+          maxLength: 500
+
+    ValidatorRequestResponse:
+      type: object
+      required:
+        - id
+        - user_id
+        - region_code
+        - region_name
+        - organization
+        - document_proof_url
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        region_code:
+          type: string
+        region_name:
+          type: string
+        organization:
+          type: string
+        document_proof_url:
+          type: string
+        notes:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/ValidatorRequestStatus"
+        reviewed_by:
+          type: ["string", "null"]
+          format: uuid
+        reviewed_at:
+          type: ["string", "null"]
+          format: date-time
+        rejection_reason:
+          type: ["string", "null"]
+        created_at:
+          type: string
+          format: date-time
+
+    ValidatorRequestListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ValidatorRequestResponse"
+
+    AdminValidatorRequestApproveRequest:
+      type: object
+      properties:
+        notes:
+          type: ["string", "null"]
+          maxLength: 500
+
+    AdminValidatorRequestRejectRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
 
     Coordinates:
       type: object
@@ -913,6 +1221,11 @@ components:
           type: boolean
         address:
           type: ["string", "null"]
+        region_code:
+          type: ["string", "null"]
+          description: Kode wilayah administratif untuk pencocokan `validator_scope` (mis. `34.04`).
+        region_name:
+          type: ["string", "null"]
         coordinates:
           $ref: "#/components/schemas/Coordinates"
         distance_km:
@@ -1002,8 +1315,77 @@ components:
         address:
           type: ["string", "null"]
           maxLength: 300
+        region_code:
+          type: ["string", "null"]
+          minLength: 2
+          maxLength: 32
+        region_name:
+          type: ["string", "null"]
+          minLength: 2
+          maxLength: 160
         coordinates:
           $ref: "#/components/schemas/Coordinates"
+
+    PointReportType:
+      type: string
+      enum: [sign_faded, route_blocked, capacity_changed, other]
+
+    PointReportStatus:
+      type: string
+      enum: [open, resolved]
+
+    PointReportCreateRequest:
+      type: object
+      required: [type]
+      properties:
+        type:
+          $ref: "#/components/schemas/PointReportType"
+        note:
+          type: ["string", "null"]
+          maxLength: 1000
+        photo:
+          type: ["string", "null"]
+          maxLength: 500
+          description: URL atau referensi foto pendukung laporan kondisi.
+
+    PointReportResponse:
+      type: object
+      required: [id, point_id, type, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        point_id:
+          type: string
+          format: uuid
+        point_region_code:
+          type: ["string", "null"]
+        reporter_id:
+          type: ["string", "null"]
+          format: uuid
+        type:
+          $ref: "#/components/schemas/PointReportType"
+        note:
+          type: ["string", "null"]
+        photo:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/PointReportStatus"
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: ["string", "null"]
+          format: date-time
+
+    PointReportListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PointReportResponse"
 
     GeoJsonLineString:
       type: object
@@ -1108,16 +1490,40 @@ components:
           items:
             $ref: "#/components/schemas/AssemblyPointDetail"
 
+    ValidatorApprovalChecklist:
+      type: object
+      additionalProperties: false
+      required:
+        - capacity_ok
+        - water_ok
+        - toilet_ok
+        - disability_access_ok
+        - fire_protection_ok
+        - hazard_distance_ok
+      properties:
+        capacity_ok:
+          type: boolean
+        water_ok:
+          type: boolean
+        toilet_ok:
+          type: boolean
+        disability_access_ok:
+          type: boolean
+        fire_protection_ok:
+          type: boolean
+        hazard_distance_ok:
+          type: boolean
+
     ValidatorApproveRequest:
       type: object
+      additionalProperties: false
+      required: [checklist]
       properties:
+        checklist:
+          $ref: "#/components/schemas/ValidatorApprovalChecklist"
         notes:
           type: ["string", "null"]
           maxLength: 500
-        checklist_snapshot:
-          type: ["object", "null"]
-          additionalProperties:
-            type: boolean
 
     ValidatorRejectRequest:
       type: object
@@ -1144,6 +1550,10 @@ components:
           enum: [approve, reject]
         reason:
           type: ["string", "null"]
+        checklist:
+          anyOf:
+            - $ref: "#/components/schemas/ValidatorApprovalChecklist"
+            - type: "null"
         validator_id:
           type: string
           format: uuid

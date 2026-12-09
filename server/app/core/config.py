@@ -19,7 +19,7 @@ class Settings(BaseSettings):
 
     app_name: str = "sigap-posko-server"
     app_env: str = "development"
-    app_version: str = "0.1.0-skeleton"
+    app_version: str = "0.2.0-skeleton"
     log_level: str = "INFO"
 
     # CORS: daftar origin dipisahkan koma (mis. http://localhost:3000,https://app.example.org)

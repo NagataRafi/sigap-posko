@@ -1,10 +1,28 @@
 """Fixture pytest bersama untuk pengujian FastAPI."""
 
+from collections.abc import Iterator
+
 import pytest
+from app.api.deps import get_endpoint_rate_limiter
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.main import create_app
 from fastapi.testclient import TestClient
+
+_ROLE_SUBJECTS: dict[str, str] = {
+    "warga": "11111111-1111-4111-8111-111111111101",
+    "validator": "11111111-1111-4111-8111-111111111102",
+    "admin": "11111111-1111-4111-8111-111111111103",
+}
+
+
+@pytest.fixture(autouse=True)
+def reset_endpoint_rate_limiter() -> Iterator[None]:
+    """Memastikan bucket pembatas laju endpoint bersih sebelum dan sesudah tiap tes."""
+    limiter = get_endpoint_rate_limiter()
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 @pytest.fixture()
@@ -24,11 +42,16 @@ def client(test_settings: Settings) -> TestClient:
     return TestClient(app)
 
 
-def make_auth_header(role: str, settings: Settings | None = None) -> dict[str, str]:
+def make_auth_header(
+    role: str,
+    settings: Settings | None = None,
+    *,
+    subject: str | None = None,
+) -> dict[str, str]:
     token, _ = create_access_token(
-        subject="11111111-1111-4111-8111-111111111101",
+        subject=subject or _ROLE_SUBJECTS.get(role, _ROLE_SUBJECTS["warga"]),
         role=role,
-        email=f"{role}@sigap-posko.local",
+        email=f"{role}@sigap-posko.org",
         full_name=f"Demo {role}",
         settings=settings,
     )
