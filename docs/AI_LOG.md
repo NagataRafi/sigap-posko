@@ -87,6 +87,29 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
 
 ---
 
+## Sesi 5 — 2026-12-10
+
+- **Tanggal:** 2026-12-10 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Hydrogen
+- **Peran & Lingkup Tugas:** Release / DevOps engineer — penyusunan pipeline rilis & keamanan klien Flutter (`chore/release-pipeline`, tanpa menyentuh `server/` dan `docs/design/` serta tanpa menambah fitur inti):
+  1. Menyiapkan workflow rilis Android APK bertanda tangan saat tag `v*` (`.github/workflows/release-android.yml`) dengan keystore dari GitHub Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), konfigurasi `signingConfig` di `app/android/app/build.gradle.kts`, serta panduan pembuatan & pencadangan keystore di `docs/RELEASE.md`.
+  2. Menyiapkan workflow build & deploy Web (`.github/workflows/deploy-web.yml`) dengan `--base-href` dinamis (`/` untuk Cloudflare Pages, `/sigap-posko/` untuk GitHub Pages) serta `app/web/_redirects` untuk SPA routing. Mengecek status repo `NagataRafi/sigap-posko` (`PRIVATE`, GitHub Pages `404`), sehingga menyiapkan Cloudflare Pages sebagai jalur utama untuk repo private.
+  3. Menyiapkan workflow manual iOS (`workflow_dispatch`, runner `macos-latest`) untuk IPA tanpa tanda tangan (`.github/workflows/build-ios-unsigned.yml`) dan mendokumentasikan batasan sideload (AltStore/Sideloadly, masa berlaku 7 hari) serta kuota menit macOS di repo private.
+  4. Menambahkan job `osv-scan` (`google/osv-scanner-action/osv-scanner-action@v2.7.1`) untuk `app/pubspec.lock` dengan unggahan artefak `osv-pubspec-lock-report` pada `.github/workflows/app-ci.yml`.
+  5. Memastikan `flutter analyze --fatal-infos` dan `flutter test` tetap hijau pada Flutter `3.47.9`, serta memperbarui `docs/COMPONENTS.md` dan `docs/AI_LOG.md`.
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah `server/` maupun `docs/design/`.
+  - Tidak menyimpan berkas keystore maupun kata sandi di repository.
+  - Tidak memicu workflow macOS iOS secara otomatis.
+- **Berkas yang Dibuat / Diperbarui:**
+  - Workflow CI/CD: `.github/workflows/{app-ci,release-android,deploy-web,build-ios-unsigned}.yml`
+  - Konfigurasi rilis klien: `app/android/app/build.gradle.kts`, `app/web/_redirects`
+  - Dokumentasi: `docs/RELEASE.md`, `docs/COMPONENTS.md`, `docs/AI_LOG.md`
+- **Verifikasi:** `flutter --version` (`3.47.9` / Dart `3.13.7`), `flutter analyze --fatal-infos`, `flutter test`, `flutter build web --release --base-href /`, dan pemeriksaan CI GitHub Actions pasca push.
+
+---
+
 ## Sesi 6 — 2026-12-10 (Fase 1: Sinkron Kontrak v2 + Beranda + Auth)
 
 - **Tanggal:** 2026-12-10 (WIB)
