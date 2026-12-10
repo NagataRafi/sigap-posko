@@ -96,7 +96,7 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   1. Menyiapkan workflow rilis Android APK bertanda tangan saat tag `v*` (`.github/workflows/release-android.yml`) dengan keystore dari GitHub Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), konfigurasi `signingConfig` di `app/android/app/build.gradle.kts`, serta panduan pembuatan & pencadangan keystore di `docs/RELEASE.md`.
   2. Menyiapkan workflow build & deploy Web (`.github/workflows/deploy-web.yml`) dengan `--base-href` dinamis (`/` untuk Cloudflare Pages, `/sigap-posko/` untuk GitHub Pages) serta `app/web/_redirects` untuk SPA routing. Mengecek status repo `NagataRafi/sigap-posko` (`PRIVATE`, GitHub Pages `404`), sehingga menyiapkan Cloudflare Pages sebagai jalur utama untuk repo private.
   3. Menyiapkan workflow manual iOS (`workflow_dispatch`, runner `macos-latest`) untuk IPA tanpa tanda tangan (`.github/workflows/build-ios-unsigned.yml`) dan mendokumentasikan batasan sideload (AltStore/Sideloadly, masa berlaku 7 hari) serta kuota menit macOS di repo private.
-  4. Menambahkan job `osv-scan` (`google/osv-scanner-action/osv-scanner-action@v2`) untuk `app/pubspec.lock` dengan unggahan artefak `osv-pubspec-lock-report` pada `.github/workflows/app-ci.yml`.
+  4. Menambahkan job `osv-scan` (`google/osv-scanner-action/osv-scanner-action@v2.7.1`) untuk `app/pubspec.lock` dengan unggahan artefak `osv-pubspec-lock-report` pada `.github/workflows/app-ci.yml`.
   5. Memastikan `flutter analyze --fatal-infos` dan `flutter test` tetap hijau pada Flutter `3.47.9`, serta memperbarui `docs/COMPONENTS.md` dan `docs/AI_LOG.md`.
 - **Batas yang Dipatuhi:**
   - Tidak mengubah `server/` maupun `docs/design/`.

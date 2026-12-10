@@ -79,7 +79,7 @@ jobs:
 
   deploy-cloudflare-pages:
     needs: build-web
-    if: needs.build-web.outputs.deploy_target == 'cloudflare' && secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != ''
+    if: needs.build-web.outputs.deploy_target == 'cloudflare' && vars.ENABLE_CLOUDFLARE_PAGES == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Download Web build artifact

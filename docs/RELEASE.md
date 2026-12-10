@@ -78,7 +78,7 @@ Oleh karena itu, workflow ini menyiapkan **Cloudflare Pages** sebagai target uta
 
 | Target | `--base-href` | Syarat |
 | :--- | :--- | :--- |
-| **Cloudflare Pages** *(default)* | `/` | Set Secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, dan Variable `CLOUDFLARE_PAGES_PROJECT` (default: `sigap-posko`). Routing SPA `go_router` didukung oleh [`app/web/_redirects`](../app/web/_redirects). |
+| **Cloudflare Pages** *(default)* | `/` | Set Secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, serta Variables `ENABLE_CLOUDFLARE_PAGES=true` dan `CLOUDFLARE_PAGES_PROJECT` (default: `sigap-posko`). Routing SPA `go_router` didukung oleh [`app/web/_redirects`](../app/web/_redirects). |
 | **GitHub Pages** | `/sigap-posko/` | Repo diubah menjadi **public** atau menggunakan **GitHub Pro/Team**, aktifkan **Settings → Pages → Source: GitHub Actions**, dan set Variable `WEB_DEPLOY_TARGET=github_pages`. |
 | **Artifact Only** | `/` | Tanpa secret apa pun, hasil build tetap tersimpan sebagai artefak `sigap-posko-web-dist` di tab Actions. |
 
@@ -104,6 +104,6 @@ Artefak `sigap-posko-unsigned.ipa` dibuat dengan `flutter build ios --release --
 
 ## 4. Pemindaian Kerentanan Dependensi (`OSV-Scanner`)
 
-Workflow [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) menyertakan job `osv-scan` yang memindai `app/pubspec.lock` menggunakan `google/osv-scanner-action/osv-scanner-action@v2` pada setiap push/PR ke `main` yang menyentuh `app/`.
+Workflow [`.github/workflows/app-ci.yml`](../.github/workflows/app-ci.yml) menyertakan job `osv-scan` yang memindai `app/pubspec.lock` menggunakan `google/osv-scanner-action/osv-scanner-action@v2.7.1` pada setiap push/PR ke `main` yang menyentuh `app/`.
 
 Laporan hasil pemindaian disimpan sebagai artefak GitHub Actions bernama **`osv-pubspec-lock-report`** (`osv-report.json`, retensi 30 hari).

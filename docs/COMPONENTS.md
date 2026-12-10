@@ -95,7 +95,7 @@ Seluruh paket klien Flutter yang dipilih bersifat open source dengan lisensi per
 
 | Komponen / Action | Versi | Sumber | Lisensi | Kegunaan |
 | :--- | :--- | :--- | :--- | :--- |
-| `google/osv-scanner-action` | `v2` | https://github.com/google/osv-scanner-action | Apache-2.0 | Pemindaian kerentanan `app/pubspec.lock` (laporan artefak `osv-report.json`) |
+| `google/osv-scanner-action` | `v2.7.1` | https://github.com/google/osv-scanner-action | Apache-2.0 | Pemindaian kerentanan `app/pubspec.lock` (laporan artefak `osv-report.json`) |
 | `subosito/flutter-action` | `v2` | https://github.com/subosito/flutter-action | MIT | Penyiapan SDK Flutter terpin (`3.47.9`, `stable`) |
 | `softprops/action-gh-release` | `v2` | https://github.com/softprops/action-gh-release | MIT | Publikasi GitHub Release & lampiran APK bertanda tangan saat tag `v*` |
 | `cloudflare/wrangler-action` | `v3` | https://github.com/cloudflare/wrangler-action | Apache-2.0 | Alternatif deploy web ke Cloudflare Pages untuk repository private |
