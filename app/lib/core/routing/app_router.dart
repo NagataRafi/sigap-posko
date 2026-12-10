@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/about/presentation/about_screen.dart';
 import '../../features/about/presentation/state_placeholder_screens.dart';
+import '../../features/auth/data/auth_providers.dart';
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/checklist/presentation/checklist_screen.dart';
 import '../../features/magma_status/presentation/beranda_screen.dart';
@@ -16,12 +17,23 @@ import 'app_routes.dart';
 import 'app_shell.dart';
 
 /// Membuat konfigurasi `GoRouter` untuk seluruh layar 01–13 dan layar Web.
-GoRouter createAppRouter({String initialLocation = AppRoutes.beranda}) {
+GoRouter createAppRouter({
+  String initialLocation = AppRoutes.beranda,
+  bool Function()? isAuthenticated,
+}) {
   final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: initialLocation,
+    redirect: (context, state) {
+      if (state.matchedLocation == AppRoutes.pointNew &&
+          isAuthenticated != null &&
+          !isAuthenticated()) {
+        return AppRoutes.auth;
+      }
+      return null;
+    },
     routes: <RouteBase>[
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
@@ -141,7 +153,9 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.beranda}) {
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final router = createAppRouter();
+  final router = createAppRouter(
+    isAuthenticated: () => ref.read(authSessionProvider).isAuthenticated,
+  );
   ref.onDispose(router.dispose);
   return router;
 });

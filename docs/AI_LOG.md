@@ -107,3 +107,25 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - Konfigurasi rilis klien: `app/android/app/build.gradle.kts`, `app/web/_redirects`
   - Dokumentasi: `docs/RELEASE.md`, `docs/COMPONENTS.md`, `docs/AI_LOG.md`
 - **Verifikasi:** `flutter --version` (`3.47.9` / Dart `3.13.7`), `flutter analyze --fatal-infos`, `flutter test`, `flutter build web --release --base-href /`, dan pemeriksaan CI GitHub Actions pasca push.
+
+---
+
+## Sesi 6 — 2026-12-10 (Fase 1: Sinkron Kontrak v2 + Beranda + Auth)
+
+- **Tanggal:** 2026-12-10 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Hydrogen
+- **Peran & Lingkup Tugas:** Flutter engineer — implementasi **Fase 1** pada branch `feature/fase-1-home-auth` (`app/` saja):
+  1. Penyesuaian lapisan remote & domain ke kontrak API v2: `register` publik tanpa parameter `role`, pengajuan peran validator (`POST /auth/validator-requests`), parsing `scopes` pada `UserProfile`, `region_code`/`region_name` pada `AssemblyPoint`, serta `ValidatorApprovalChecklist` 6 butir pada `ValidatorRepository`.
+  2. Penanganan galat API terpadu (`ApiException` + interceptor `Dio`) untuk `401`, `403` (`OUT_OF_REGION_SCOPE`), `422`, dan `429` (`RATE_LIMITED`) dalam bahasa Indonesia yang jelas.
+  3. Layar **Beranda (`01-Beranda` & `Web-01-Beranda`)**: banner disclaimer permanen, kartu status MAGMA verbatim (`raw_text`, atribusi `MAGMA Indonesia, PVMBG`, waktu terbit & pembaruan WIB, `FreshnessBadge`, label `Data contoh`), titik kumpul terdekat dengan ringkasan terpisah 2 status, serta state Loading, Kosong, Error, dan Offline/Cache Kedaluwarsa (`10`–`13`).
+  4. Cache luring ringkasan MAGMA & titik terdekat berbasis `shared_preferences` (`OfflineHomeCache`) dengan `fetched_at` dan perhitungan kesegaran di sisi klien (> 24 jam selalu berstatus `Kedaluwarsa`, tidak pernah tampil sebagai `Terbaru`).
+  5. Layar **Login / Daftar (`06-Login-Daftar`)**: mode `Masuk`, `Daftar Akun` (tanpa role, selalu `warga`), `"Lanjut Tanpa Masuk (Mode Warga)"` (baca-saja), guard rute/tombol `"Usulkan Titik"` wajib login, serta form pengajuan validator & tampilan `scopes` untuk validator.
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah `server/` maupun `docs/design/`.
+  - Tidak ada rahasia di klien; token sesi disimpan via `flutter_secure_storage`.
+- **Berkas yang Dibuat / Diperbarui:**
+  - Core & Cache: `app/lib/core/network/{api_error,dio_client,offline_home_cache}.dart`, `app/lib/core/routing/app_router.dart`
+  - Fitur Auth, MAGMA, Points, Validator, States: `app/lib/features/auth/**`, `app/lib/features/magma_status/**`, `app/lib/features/points/**`, `app/lib/features/validator/**`, `app/lib/features/about/presentation/state_placeholder_screens.dart`
+  - Pengujian & Log: `app/test/{beranda_widget_test,auth_widget_test,skeleton_unit_test}.dart`, `docs/AI_LOG.md`
+- **Verifikasi:** `flutter analyze --fatal-infos`, `flutter test`, uji jalan Chrome (`flutter run -d chrome --dart-define=USE_MOCK=true`), dan CI GitHub Actions (`App CI`).
