@@ -11,7 +11,7 @@ import 'remote_points_repository.dart';
 final pointsRepositoryProvider = Provider<PointsRepository>((ref) {
   final config = ref.watch(appConfigProvider);
   if (config.useMock) {
-    return const MockPointsRepository();
+    return MockPointsRepository();
   }
   return RemotePointsRepository(
     ref.watch(dioProvider),
@@ -19,7 +19,8 @@ final pointsRepositoryProvider = Provider<PointsRepository>((ref) {
   );
 });
 
-final assemblyPointsProvider = FutureProvider<AssemblyPointListResult>((ref) async {
+final assemblyPointsProvider =
+    FutureProvider<AssemblyPointListResult>((ref) async {
   final repo = ref.watch(pointsRepositoryProvider);
   final cache = ref.watch(offlineHomeCacheProvider);
   final result = await repo.listPoints();
@@ -27,4 +28,32 @@ final assemblyPointsProvider = FutureProvider<AssemblyPointListResult>((ref) asy
     await cache.savePoints(result);
   }
   return result;
+});
+
+final pointDetailProvider =
+    FutureProvider.family<AssemblyPoint?, String>((ref, pointId) async {
+  final repo = ref.watch(pointsRepositoryProvider);
+  final cache = ref.watch(offlineHomeCacheProvider);
+  final point = await repo.getPointDetail(pointId);
+  if (point != null && !point.isFromCache) {
+    await cache.savePointDetail(point);
+  }
+  return point;
+});
+
+typedef RouteRequestKey = ({
+  String pointId,
+  double fromLat,
+  double fromLng,
+  String mode,
+});
+
+final evacuationRouteProvider =
+    FutureProvider.family<EvacuationRoute, RouteRequestKey>((ref, key) {
+  return ref.watch(pointsRepositoryProvider).getRoute(
+        fromLat: key.fromLat,
+        fromLng: key.fromLng,
+        toPointId: key.pointId,
+        mode: key.mode,
+      );
 });

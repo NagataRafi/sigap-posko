@@ -13,6 +13,7 @@ import 'package:sigap_posko/features/auth/domain/auth_models.dart';
 import 'package:sigap_posko/features/magma_status/data/mock_magma_repository.dart';
 import 'package:sigap_posko/features/magma_status/domain/magma_status_item.dart';
 import 'package:sigap_posko/features/points/data/mock_points_repository.dart';
+import 'package:sigap_posko/features/points/domain/assembly_point.dart';
 
 class _InMemoryTokenStorage implements TokenStorage {
   String? _token;
@@ -70,7 +71,7 @@ void main() {
 
     test('MockPointsRepository separates community and verified summaries',
         () async {
-      const repo = MockPointsRepository();
+      final repo = MockPointsRepository();
       final result = await repo.listPoints();
 
       expect(result.communitySummary.count, equals(1));
@@ -154,6 +155,42 @@ void main() {
       );
       expect(req.status, equals(ValidatorRequestStatus.pending));
       expect(req.regionCode, equals('34.04'));
+    });
+
+    test('OfflineHomeCache stores and reloads point detail with client freshness',
+        () async {
+      final cache = OfflineHomeCache(LocalCache());
+      final fetchedAt = DateTime.utc(2026, 12, 10, 10, 0);
+      final sample = AssemblyPoint(
+        id: 'pt-merapi-01',
+        name: 'Lapangan Balai Desa Pakembinangun',
+        status: AssemblyPointStatus.verified,
+        category: 'lapangan',
+        capacity: 500,
+        hasWater: true,
+        hasSanitation: true,
+        isDisabilityAccessible: true,
+        lat: -7.6525,
+        lng: 110.4215,
+        fetchedAt: fetchedAt,
+      );
+
+      await cache.savePointDetail(sample);
+
+      final freshLoaded = await cache.readPointDetail(
+        'pt-merapi-01',
+        now: fetchedAt.add(const Duration(minutes: 10)),
+      );
+      expect(freshLoaded, isNotNull);
+      expect(freshLoaded!.isFromCache, isTrue);
+      expect(freshLoaded.clientFreshness, equals(DataFreshness.cache));
+
+      final staleLoaded = await cache.readPointDetail(
+        'pt-merapi-01',
+        now: fetchedAt.add(const Duration(hours: 25)),
+      );
+      expect(staleLoaded, isNotNull);
+      expect(staleLoaded!.clientFreshness, equals(DataFreshness.stale));
     });
   });
 }
