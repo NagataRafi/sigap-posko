@@ -41,10 +41,14 @@ class MagmaStatusFeed {
     required this.disclaimer,
     required this.fetchedAt,
     required this.items,
+    this.isFromCache = false,
+    this.clientFreshness = DataFreshness.fresh,
   });
 
   final String mode;
   final String disclaimer;
   final DateTime fetchedAt;
   final List<MagmaStatusItem> items;
+  final bool isFromCache;
+  final DataFreshness clientFreshness;
 }

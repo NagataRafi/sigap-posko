@@ -1,4 +1,5 @@
 import '../../../core/compliance/compliance_constants.dart';
+import '../../../core/compliance/freshness_badge.dart';
 import '../../../core/theme/point_status_tokens.dart';
 import '../domain/assembly_point.dart';
 import '../domain/points_repository.dart';
@@ -9,32 +10,36 @@ class MockPointsRepository implements PointsRepository {
 
   static const List<AssemblyPoint> _samplePoints = <AssemblyPoint>[
     AssemblyPoint(
-      id: 'pt-001',
-      name: 'Balai Desa Hargobinangun',
+      id: '22222222-2222-4222-8222-222222222201',
+      name: 'Balai Desa Pakembinangun',
       status: AssemblyPointStatus.verified,
       category: 'balai_desa',
       capacity: 350,
       hasWater: true,
       hasSanitation: true,
       isDisabilityAccessible: true,
-      lat: -7.6032,
-      lng: 110.4221,
-      address: 'Jl. Kaliurang KM 20, Pakem, Sleman',
-      distanceKm: 1.2,
+      lat: -7.665,
+      lng: 110.42,
+      address: 'Jl. Kaliurang KM 17, Pakembinangun, Pakem, Sleman',
+      regionCode: '34.04',
+      regionName: 'Kabupaten Sleman, DI Yogyakarta',
+      distanceKm: 0.8,
     ),
     AssemblyPoint(
-      id: 'pt-002',
+      id: '22222222-2222-4222-8222-222222222202',
       name: 'Lapangan SMPN 2 Pakem',
       status: AssemblyPointStatus.community,
-      category: 'sekolah',
+      category: 'lapangan',
       capacity: 200,
       hasWater: true,
       hasSanitation: false,
       isDisabilityAccessible: false,
-      lat: -7.6588,
-      lng: 110.4184,
+      lat: -7.6695,
+      lng: 110.4175,
       address: 'Pakembinangun, Pakem, Sleman',
-      distanceKm: 2.4,
+      regionCode: '34.04',
+      regionName: 'Kabupaten Sleman, DI Yogyakarta',
+      distanceKm: 1.2,
     ),
   ];
 
@@ -67,6 +72,9 @@ class MockPointsRepository implements PointsRepository {
         count: verifiedItems.length,
         totalCapacity: verifiedItems.fold(0, (sum, p) => sum + p.capacity),
       ),
+      fetchedAt: DateTime.now().toUtc(),
+      isFromCache: false,
+      clientFreshness: DataFreshness.fresh,
     );
   }
 

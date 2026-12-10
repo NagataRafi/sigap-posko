@@ -3,7 +3,7 @@ import '../../../core/compliance/freshness_badge.dart';
 import '../domain/magma_repository.dart';
 import '../domain/magma_status_item.dart';
 
-/// Implementasi mock untuk pengembangan kerangka UI (`USE_MOCK=true`).
+/// Implementasi mock untuk pengembangan UI (`USE_MOCK=true`).
 class MockMagmaRepository implements MagmaRepository {
   const MockMagmaRepository();
 
@@ -12,7 +12,7 @@ class MockMagmaRepository implements MagmaRepository {
     String? hazardType,
     String? region,
   }) async {
-    final now = DateTime.utc(2026, 12, 8, 8, 40);
+    final now = DateTime.now().toUtc();
     final allItems = <MagmaStatusItem>[
       MagmaStatusItem(
         id: 'mock-merapi-01',
@@ -22,14 +22,14 @@ class MockMagmaRepository implements MagmaRepository {
         freshness: DataFreshness.fresh,
         rawText:
             'Gunung Merapi — Tingkat Aktivitas Level III (Siaga). '
-            'Data contoh kerangka untuk pengujian tampilan verbatim.',
+            'Teramati guguran lava pijar ke arah barat daya sejauh 1.500 m.',
         name: 'Gunung Merapi',
         hazardType: 'gunung_api',
         region: 'DI Yogyakarta & Jawa Tengah',
         lat: -7.5407,
         lng: 110.4457,
         isSample: true,
-        sampleLabel: 'Data Contoh (Mock)',
+        sampleLabel: 'Data contoh',
       ),
       MagmaStatusItem(
         id: 'mock-semeru-02',
@@ -39,14 +39,14 @@ class MockMagmaRepository implements MagmaRepository {
         freshness: DataFreshness.cache,
         rawText:
             'Gunung Semeru — Tingkat Aktivitas Level II (Waspada). '
-            'Data contoh kerangka untuk verifikasi penanda Cache.',
+            'Masyarakat diimbau tidak beraktivitas di sektor tenggara.',
         name: 'Gunung Semeru',
         hazardType: 'gunung_api',
         region: 'Jawa Timur',
         lat: -8.1077,
         lng: 112.9224,
         isSample: true,
-        sampleLabel: 'Data Contoh (Mock)',
+        sampleLabel: 'Data contoh',
       ),
     ];
 
@@ -65,6 +65,8 @@ class MockMagmaRepository implements MagmaRepository {
       disclaimer: ComplianceConstants.disclaimerFull,
       fetchedAt: now,
       items: filtered,
+      isFromCache: false,
+      clientFreshness: DataFreshness.fresh,
     );
   }
 }
