@@ -36,3 +36,28 @@ jobs:
 
       - name: Run Flutter tests
         run: flutter test
+
+  osv-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Scan app/pubspec.lock with OSV-Scanner
+        uses: google/osv-scanner-action/osv-scanner-action@v2
+        continue-on-error: true
+        with:
+          scan-args: |
+            --lockfile=app/pubspec.lock
+            --format=json
+            --output=osv-report.json
+
+      - name: Upload OSV-Scanner report artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: osv-pubspec-lock-report
+          path: osv-report.json
+          retention-days: 30

@@ -1,0 +1,58 @@
+name: Build iOS Unsigned IPA (Manual)
+
+# PENTING: Hanya dijalankan secara manual (workflow_dispatch).
+# Menit runner macOS di repository private terbatas (pengali kuota 10x terhadap menit gratis).
+on:
+  workflow_dispatch:
+    inputs:
+      use_mock:
+        description: "Gunakan data mock (true/false)"
+        required: false
+        default: "true"
+        type: string
+
+jobs:
+  build-ios-unsigned:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies & verify quality
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
+
+      - name: Build iOS release (no codesign)
+        working-directory: app
+        env:
+          USE_MOCK: ${{ inputs.use_mock || 'true' }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'http://localhost:8000/api/v1' }}
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=USE_MOCK="$USE_MOCK" \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Package unsigned IPA
+        working-directory: app
+        run: |
+          rm -rf build/ios/ipa-staging
+          mkdir -p build/ios/ipa-staging/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa-staging/Payload/
+          (cd build/ios/ipa-staging && zip -r sigap-posko-unsigned.ipa Payload)
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sigap-posko-ios-unsigned-ipa
+          path: app/build/ios/ipa-staging/sigap-posko-unsigned.ipa
+          retention-days: 14

@@ -88,3 +88,14 @@ Seluruh paket klien Flutter yang dipilih bersifat open source dengan lisensi per
 | **Font `Inter`** *(aset lokal `app/assets/fonts/inter/`)* | `4.1` | https://github.com/rsms/inter | SIL OFL 1.1 | Tipografi utama (`Regular`, `Medium`, `SemiBold`, `Bold` + `OFL.txt`) |
 
 > **Pemeriksaan Kepatuhan Klien Flutter:** **Tidak ada** paket GPL/LGPL, **tidak ada** Google Maps SDK, **tidak ada** Firebase SDK, dan **tidak ada** kredensial MAGMA di sisi klien.
+
+---
+
+## 6. Alat CI/CD & Keamanan Rilis (`.github/workflows/`)
+
+| Komponen / Action | Versi | Sumber | Lisensi | Kegunaan |
+| :--- | :--- | :--- | :--- | :--- |
+| `google/osv-scanner-action` | `v2` | https://github.com/google/osv-scanner-action | Apache-2.0 | Pemindaian kerentanan `app/pubspec.lock` (laporan artefak `osv-report.json`) |
+| `subosito/flutter-action` | `v2` | https://github.com/subosito/flutter-action | MIT | Penyiapan SDK Flutter terpin (`3.47.9`, `stable`) |
+| `softprops/action-gh-release` | `v2` | https://github.com/softprops/action-gh-release | MIT | Publikasi GitHub Release & lampiran APK bertanda tangan saat tag `v*` |
+| `cloudflare/wrangler-action` | `v3` | https://github.com/cloudflare/wrangler-action | Apache-2.0 | Alternatif deploy web ke Cloudflare Pages untuk repository private |
