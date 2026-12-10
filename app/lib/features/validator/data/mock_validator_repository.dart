@@ -11,17 +11,19 @@ class MockValidatorRepository implements ValidatorRepository {
   Future<List<AssemblyPoint>> fetchQueue() async {
     return const <AssemblyPoint>[
       AssemblyPoint(
-        id: 'pt-002',
+        id: '22222222-2222-4222-8222-222222222202',
         name: 'Lapangan SMPN 2 Pakem',
         status: AssemblyPointStatus.community,
-        category: 'sekolah',
+        category: 'lapangan',
         capacity: 200,
         hasWater: true,
         hasSanitation: false,
         isDisabilityAccessible: false,
-        lat: -7.6588,
-        lng: 110.4184,
+        lat: -7.6695,
+        lng: 110.4175,
         address: 'Pakembinangun, Pakem, Sleman',
+        regionCode: '34.04',
+        regionName: 'Kabupaten Sleman, DI Yogyakarta',
       ),
     ];
   }
@@ -30,19 +32,31 @@ class MockValidatorRepository implements ValidatorRepository {
   Future<List<ValidationLogEntry>> fetchAuditLog() async {
     return <ValidationLogEntry>[
       ValidationLogEntry(
-        id: 'audit-001',
-        pointId: 'pt-001',
+        id: '33333333-3333-4333-8333-333333333301',
+        pointId: '22222222-2222-4222-8222-222222222201',
         action: 'approve',
         previousStatus: 'community',
         newStatus: 'verified_volunteer',
-        createdAt: DateTime.utc(2026, 12, 8, 7, 30),
-        reason: 'Pengecekan lapangan selesai (data contoh).',
+        createdAt: DateTime.utc(2026, 12, 8, 8, 0),
+        reason: 'Verifikasi fisik lengkap (data contoh).',
+        checklistSnapshot: const <String, bool>{
+          'capacity_ok': true,
+          'water_ok': true,
+          'toilet_ok': true,
+          'disability_access_ok': true,
+          'fire_protection_ok': true,
+          'hazard_distance_ok': true,
+        },
       ),
     ];
   }
 
   @override
-  Future<void> approvePoint(String pointId, {String? notes}) async {}
+  Future<void> approvePoint(
+    String pointId, {
+    required ValidatorApprovalChecklist checklist,
+    String? notes,
+  }) async {}
 
   @override
   Future<void> rejectPoint(String pointId, {required String reason}) async {}

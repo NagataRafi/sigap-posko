@@ -1,3 +1,4 @@
+import '../../../core/compliance/freshness_badge.dart';
 import '../../../core/theme/point_status_tokens.dart';
 
 /// Ringkasan atau detail titik kumpul evakuasi.
@@ -14,6 +15,8 @@ class AssemblyPoint {
     required this.lat,
     required this.lng,
     this.address,
+    this.regionCode,
+    this.regionName,
     this.distanceKm,
   });
 
@@ -28,6 +31,8 @@ class AssemblyPoint {
   final double lat;
   final double lng;
   final String? address;
+  final String? regionCode;
+  final String? regionName;
   final double? distanceKm;
 }
 
@@ -47,11 +52,17 @@ class AssemblyPointListResult {
     required this.items,
     required this.communitySummary,
     required this.verifiedSummary,
+    this.fetchedAt,
+    this.isFromCache = false,
+    this.clientFreshness = DataFreshness.fresh,
   });
 
   final List<AssemblyPoint> items;
   final StatusCapacitySummary communitySummary;
   final StatusCapacitySummary verifiedSummary;
+  final DateTime? fetchedAt;
+  final bool isFromCache;
+  final DataFreshness clientFreshness;
 }
 
 class EvacuationRoute {

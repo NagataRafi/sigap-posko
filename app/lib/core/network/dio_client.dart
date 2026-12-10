@@ -2,12 +2,15 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
+import 'api_error.dart';
 import 'token_storage.dart';
 
 /// Klien HTTP `Dio` menuju backend SIGAP-Posko (`API_BASE_URL`).
 ///
 /// Menyisipkan header `Authorization: Bearer <token>` dari `TokenStorage`
-/// bila pengguna sudah masuk. Tidak pernah menyimpan rahasia MAGMA di klien.
+/// bila pengguna sudah masuk, dan memetakan payload galat seragam
+/// `{"error": {"code", "message"}}` ke [ApiException].
+/// Tidak pernah menyimpan rahasia MAGMA di klien.
 Dio createDioClient({
   required AppConfig config,
   required TokenStorage tokenStorage,
@@ -32,6 +35,15 @@ Dio createDioClient({
           options.headers['Authorization'] = 'Bearer $token';
         }
         handler.next(options);
+      },
+      onError: (error, handler) {
+        final apiErr = ApiException.fromError(error);
+        handler.next(
+          error.copyWith(
+            error: apiErr,
+            message: apiErr.userFriendlyMessage,
+          ),
+        );
       },
     ),
   );
