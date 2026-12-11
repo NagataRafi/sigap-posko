@@ -10,6 +10,7 @@ class MockChecklistRepository implements ChecklistRepository {
       hazard: 'erupsi',
       level: 'siaga',
       title: 'Kesiapsiagaan Erupsi Gunung Api',
+      source: 'Rujukan umum PVMBG & BNPB (perlu tinjauan manusia)',
       items: <ChecklistItem>[
         ChecklistItem(
           id: 'erupsi-01',
@@ -41,7 +42,8 @@ class MockChecklistRepository implements ChecklistRepository {
     ChecklistGroup(
       hazard: 'gempa',
       level: 'umum',
-      title: 'Kesiapsiagaan Gempa Bumi',
+      title: 'Kesiapsiagaan Gempa Bumi & Tsunami',
+      source: 'Rujukan umum BNPB & BMKG (konten tsunami perlu dilengkapi & ditinjau)',
       items: <ChecklistItem>[
         ChecklistItem(
           id: 'gempa-01',
@@ -67,6 +69,7 @@ class MockChecklistRepository implements ChecklistRepository {
       hazard: 'longsor',
       level: 'waspada',
       title: 'Kesiapsiagaan Gerakan Tanah / Longsor',
+      source: 'Rujukan umum PVMBG & BNPB (perlu tinjauan manusia)',
       items: <ChecklistItem>[
         ChecklistItem(
           id: 'longsor-01',

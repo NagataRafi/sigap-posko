@@ -65,7 +65,7 @@ jobs:
       - name: Build signed release APK
         working-directory: app
         env:
-          USE_MOCK: ${{ vars.RELEASE_USE_MOCK || 'true' }}
+          USE_MOCK: ${{ vars.RELEASE_USE_MOCK || 'false' }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'http://localhost:8000/api/v1' }}
         run: |
           flutter build apk --release \

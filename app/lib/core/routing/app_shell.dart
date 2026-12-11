@@ -32,27 +32,28 @@ class AppShell extends StatelessWidget {
       return Scaffold(
         body: navigationShell,
         bottomNavigationBar: NavigationBar(
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           selectedIndex: navigationShell.currentIndex,
           onDestinationSelected: _onSelectBranch,
           destinations: const <NavigationDestination>[
             NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
+              icon: Icon(Icons.home_outlined, semanticLabel: 'Beranda'),
+              selectedIcon: Icon(Icons.home, semanticLabel: 'Beranda'),
               label: 'Beranda',
             ),
             NavigationDestination(
-              icon: Icon(Icons.map_outlined),
-              selectedIcon: Icon(Icons.map),
+              icon: Icon(Icons.map_outlined, semanticLabel: 'Peta'),
+              selectedIcon: Icon(Icons.map, semanticLabel: 'Peta'),
               label: 'Peta',
             ),
             NavigationDestination(
-              icon: Icon(Icons.checklist_outlined),
-              selectedIcon: Icon(Icons.checklist),
+              icon: Icon(Icons.checklist_outlined, semanticLabel: 'Checklist'),
+              selectedIcon: Icon(Icons.checklist, semanticLabel: 'Checklist'),
               label: 'Checklist',
             ),
             NavigationDestination(
-              icon: Icon(Icons.local_hospital_outlined),
-              selectedIcon: Icon(Icons.local_hospital),
+              icon: Icon(Icons.local_hospital_outlined, semanticLabel: 'Posko'),
+              selectedIcon: Icon(Icons.local_hospital, semanticLabel: 'Posko'),
               label: 'Posko',
             ),
           ],
@@ -86,13 +87,27 @@ class AppShell extends StatelessWidget {
                     children: [
                       IconButton(
                         tooltip: 'Validator Relawan',
+                        constraints: const BoxConstraints(
+                          minWidth: AppSpacing.minTouchTarget,
+                          minHeight: AppSpacing.minTouchTarget,
+                        ),
                         onPressed: () => context.push(AppRoutes.validator),
-                        icon: const Icon(Icons.verified_user_outlined),
+                        icon: const Icon(
+                          Icons.verified_user_outlined,
+                          semanticLabel: 'Validator Relawan',
+                        ),
                       ),
                       IconButton(
                         tooltip: 'Tentang & Atribusi',
+                        constraints: const BoxConstraints(
+                          minWidth: AppSpacing.minTouchTarget,
+                          minHeight: AppSpacing.minTouchTarget,
+                        ),
                         onPressed: () => context.push(AppRoutes.about),
-                        icon: const Icon(Icons.info_outline),
+                        icon: const Icon(
+                          Icons.info_outline,
+                          semanticLabel: 'Tentang & Atribusi',
+                        ),
                       ),
                     ],
                   ),

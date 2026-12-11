@@ -176,3 +176,25 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - Posko: `app/lib/features/posko/{domain/posko_models,domain/posko_repository,data/mock_posko_repository,data/remote_posko_repository,data/posko_providers,presentation/posko_screen}.dart`
   - Tentang & Tes & Log: `app/lib/features/about/presentation/about_screen.dart`, `app/test/fase3_widget_test.dart`, `docs/AI_LOG.md`
 - **Verifikasi:** `flutter analyze --no-pub --fatal-infos` (0 isu), `flutter test --no-pub -r expanded` (23/23 lulus), dan pemeriksaan CI GitHub Actions (`App CI`).
+
+---
+
+## Sesi 9 — 2026-12-11 (Kesiapan Integrasi, Aksesibilitas, Ketahanan, & Dokumentasi Pengumpulan)
+
+- **Tanggal:** 2026-12-11 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Neon
+- **Peran & Lingkup Tugas:** Flutter & Release readiness engineer — pengerjaan `chore/integration-readiness` di `app/`, `.github/workflows/`, dan `docs/` (tanpa menyentuh `server/`, `docs/design/`, atau `docs/api/`):
+  1. **Checklist & Sumber Rujukan:** Mengubah tab `"Gempa"` menjadi `"Gempa & Tsunami"`, menampilkan sumber tiap kelompok item di UI (`ChecklistGroup.source`/`displaySource`), serta menyusun `docs/CHECKLIST_SOURCES.md` (status tinjauan manusia dan daftar kekurangan konten tsunami untuk tim server).
+  2. **Halaman Tentang & Lisensi Flutter:** Menambahkan tombol `"Lihat Semua Lisensi Paket Flutter"` (`showLicensePage`) di `AboutScreen` serta merapikan layout daftar lisensi agar bebas overflow pada skala teks 1.3x.
+  3. **Konfigurasi Build & Mode Data Contoh:** Mengubah default `USE_MOCK` menjadi `false` pada workflow produksi (`.github/workflows/release-android.yml`, `deploy-web.yml`, `build-ios-unsigned.yml`) dengan `--dart-define=USE_MOCK` & `--dart-define=API_BASE_URL`, serta menampilkan penanda `"Mode data contoh"` di `BerandaScreen` saat `USE_MOCK=true`.
+  4. **Aksesibilitas & Ketahanan:** Memastikan label teks bottom nav selalu tampil (`alwaysShow`), label semantik pada ikon navigasi, target sentuh min 48dp, memperbaiki overflow skala teks 1.3x pada `PoskoScreen` (`isExpanded: true` & `Wrap`) dan `AboutScreen`, serta menambahkan tes ketahanan (offline/backend tidak terjangkau, `429 RATE_LIMITED`, `401` token kedaluwarsa) dan tes skala teks 1.3x di `app/test/resilience_accessibility_test.dart`.
+  5. **Dokumentasi Uji & Pengumpulan:** Menyusun `docs/TEST_PLAN.md` (daftar uji manual Android & Web dengan kolom hasil kosong/belum dijalankan) dan `docs/SUBMISSION.md` (kerangka dokumentasi pengumpulan lengkap dengan penanda `TODO` untuk integrasi live server).
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah `server/`, `docs/design/`, maupun `docs/api/`.
+  - Tidak mengarang hasil uji manual atau klaim teknis tanpa rujukan.
+- **Berkas yang Dibuat / Diperbarui:**
+  - Aplikasi & Tes: `app/lib/features/checklist/**`, `app/lib/features/about/presentation/about_screen.dart`, `app/lib/features/magma_status/presentation/beranda_screen.dart`, `app/lib/features/posko/presentation/posko_screen.dart`, `app/lib/core/routing/app_shell.dart`, `app/test/{fase3_widget_test,resilience_accessibility_test}.dart`
+  - Workflow: `.github/workflows/{release-android,deploy-web,build-ios-unsigned}.yml`
+  - Dokumentasi: `docs/{CHECKLIST_SOURCES,TEST_PLAN,SUBMISSION,AI_LOG}.md`
+- **Verifikasi:** `flutter analyze --no-pub --fatal-infos`, `flutter test --no-pub -r expanded`, dan pemeriksaan CI GitHub Actions (`App CI`).

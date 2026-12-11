@@ -62,7 +62,7 @@ jobs:
       - name: Build Flutter Web
         working-directory: app
         env:
-          USE_MOCK: ${{ vars.WEB_USE_MOCK || 'true' }}
+          USE_MOCK: ${{ vars.WEB_USE_MOCK || 'false' }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'http://localhost:8000/api/v1' }}
         run: |
           flutter build web --release \

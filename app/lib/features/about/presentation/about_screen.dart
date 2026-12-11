@@ -180,16 +180,61 @@ class AboutScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.s2),
                       for (final item in _licenses)
-                        ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text('${item.name} (${item.version})'),
-                          subtitle: Text(item.source),
-                          trailing: Chip(
-                            visualDensity: VisualDensity.compact,
-                            label: Text(item.license),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.s2,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${item.name} (${item.version})',
+                                style: textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.s1),
+                              Wrap(
+                                spacing: AppSpacing.s2,
+                                runSpacing: AppSpacing.s1,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Chip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(item.license),
+                                  ),
+                                  Text(
+                                    item.source,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
+                      const SizedBox(height: AppSpacing.s3),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          showLicensePage(
+                            context: context,
+                            applicationName: 'SIGAP-Posko',
+                            applicationLegalese:
+                                'Aplikasi kesiapsiagaan komunitas independen — bukan kanal peringatan resmi PVMBG.',
+                          );
+                        },
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(
+                            AppSpacing.minTouchTarget,
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.description_outlined,
+                          semanticLabel: 'Lisensi paket Flutter',
+                        ),
+                        label: const Text('Lihat Semua Lisensi Paket Flutter'),
+                      ),
                     ],
                   ),
                 ),
