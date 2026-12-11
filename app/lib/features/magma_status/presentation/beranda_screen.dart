@@ -6,6 +6,7 @@ import '../../../core/compliance/attribution_badge.dart';
 import '../../../core/compliance/compliance_constants.dart';
 import '../../../core/compliance/disclaimer_banner.dart';
 import '../../../core/compliance/freshness_badge.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/design_tokens.dart';
@@ -75,6 +76,7 @@ class BerandaScreen extends ConsumerWidget {
     final feedAsync = ref.watch(magmaStatusFeedProvider);
     final pointsAsync = ref.watch(assemblyPointsProvider);
     final authState = ref.watch(authSessionProvider);
+    final config = ref.watch(appConfigProvider);
     final isWide =
         MediaQuery.sizeOf(context).width >= AppBreakpoints.webDesktop;
 
@@ -118,6 +120,47 @@ class BerandaScreen extends ConsumerWidget {
               compact: false,
               onInfoTap: () => context.push(AppRoutes.about),
             ),
+            if (config.useMock) ...[
+              const SizedBox(height: AppSpacing.s2),
+              Semantics(
+                label: 'Mode data contoh aktif',
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.s3,
+                    vertical: AppSpacing.s2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.science_outlined,
+                        size: 18,
+                        color:
+                            Theme.of(context).colorScheme.onSecondaryContainer,
+                        semanticLabel: 'Mode data contoh',
+                      ),
+                      const SizedBox(width: AppSpacing.s2),
+                      Expanded(
+                        child: Text(
+                          'Mode data contoh (simulasi lokal, bukan koneksi server produksi)',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSecondaryContainer,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.s4),
             if (isWide)
               Row(

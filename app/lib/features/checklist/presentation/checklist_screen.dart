@@ -23,7 +23,7 @@ class ChecklistScreen extends ConsumerStatefulWidget {
 class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
   static const _hazards = <(String code, String label, IconData icon)>[
     ('erupsi', 'Erupsi', Icons.volcano_outlined),
-    ('gempa', 'Gempa', Icons.waves_outlined),
+    ('gempa', 'Gempa & Tsunami', Icons.waves_outlined),
     ('longsor', 'Longsor', Icons.terrain_outlined),
   ];
 
@@ -47,8 +47,15 @@ class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
         appBar: AppBar(
           title: const Text('Checklist Kesiapsiagaan'),
           bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: _hazards
-                .map((h) => Tab(icon: Icon(h.$3), text: h.$2))
+                .map(
+                  (h) => Tab(
+                    icon: Icon(h.$3, semanticLabel: h.$2),
+                    text: h.$2,
+                  ),
+                )
                 .toList(growable: false),
           ),
         ),
@@ -219,6 +226,7 @@ class _HazardChecklistTab extends ConsumerWidget {
                 hazard: g.hazard,
                 level: g.level,
                 title: g.title,
+                source: g.source,
                 items: matching,
               );
             })
@@ -282,6 +290,28 @@ class _HazardChecklistTab extends ConsumerWidget {
               Text(
                 group.title,
                 style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.s1),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.menu_book_outlined,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    semanticLabel: 'Sumber checklist',
+                  ),
+                  const SizedBox(width: AppSpacing.s1),
+                  Expanded(
+                    child: Text(
+                      'Sumber: ${group.displaySource}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.s2),
               for (final item in group.items)

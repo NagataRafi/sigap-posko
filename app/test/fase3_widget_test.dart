@@ -240,8 +240,9 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Erupsi'), findsOneWidget);
-        expect(find.text('Gempa'), findsOneWidget);
+        expect(find.text('Gempa & Tsunami'), findsOneWidget);
         expect(find.text('Longsor'), findsOneWidget);
+        expect(find.textContaining('Sumber:'), findsWidgets);
         expect(
           find.textContaining(ComplianceConstants.magmaAttribution),
           findsOneWidget,

@@ -33,6 +33,7 @@ class RemoteChecklistRepository implements ChecklistRepository {
         hazard: g['hazard'] as String? ?? '',
         level: g['level'] as String? ?? '',
         title: g['title'] as String? ?? '',
+        source: g['source'] as String?,
         items: rawItems
             .map(
               (item) => ChecklistItem(

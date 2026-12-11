@@ -55,6 +55,7 @@ class _PoskoScreenState extends ConsumerState<PoskoScreen> {
                   vertical: AppSpacing.s1,
                 ),
                 child: DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: points.any((p) => p.id == _selectedPoskoId)
                       ? _selectedPoskoId
                       : points.first.id,
@@ -165,13 +166,15 @@ class _LogisticsTabState extends ConsumerState<_LogisticsTab> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.s4),
           children: [
-            Row(
+            Wrap(
+              spacing: AppSpacing.s2,
+              runSpacing: AppSpacing.s2,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    'Stok Logistik Posko (${items.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                Text(
+                  'Stok Logistik Posko (${items.length})',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 FilledButton.icon(
                   onPressed: _saving ? null : () => _openItemDialog(items),
@@ -285,13 +288,15 @@ class _ShiftsTabState extends ConsumerState<_ShiftsTab> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.s4),
           children: [
-            Row(
+            Wrap(
+              spacing: AppSpacing.s2,
+              runSpacing: AppSpacing.s2,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    'Daftar Piket Relawan (${shifts.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                Text(
+                  'Daftar Piket Relawan (${shifts.length})',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 FilledButton.icon(
                   onPressed: _saving ? null : () => _openAddShiftDialog(shifts),
