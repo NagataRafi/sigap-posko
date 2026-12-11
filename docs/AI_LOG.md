@@ -198,3 +198,21 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - Workflow: `.github/workflows/{release-android,deploy-web,build-ios-unsigned}.yml`
   - Dokumentasi: `docs/{CHECKLIST_SOURCES,TEST_PLAN,SUBMISSION,AI_LOG}.md`
 - **Verifikasi:** `flutter analyze --no-pub --fatal-infos`, `flutter test --no-pub -r expanded`, dan pemeriksaan CI GitHub Actions (`App CI`).
+
+---
+
+## Sesi 10 — 2026-12-11 (GitHub Pre-release APK Uji Internal `test-0.1.0-mock`)
+
+- **Tanggal:** 2026-12-11 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Neon
+- **Peran & Lingkup Tugas:** Release engineer — build lokal APK mode data contoh (`USE_MOCK=true`) tanpa mengubah kode, lalu menerbitkan GitHub Pre-release `test-0.1.0-mock`:
+  1. Memverifikasi PR #3, #5, #6, #7 telah ter-merge ke `main` (`b6e9d03ec03eed5628a5ca1d1f15a8db606fae1d1505e13bf5d2dac7d41a7e40`) dan `App CI` pada `main` hijau.
+  2. Memasang `ndk;28.2.13676358` melalui `android.exe sdk install` dan menjalankan build lokal Flutter `3.47.9` (`Dart 3.13.7`) dengan env proxy sesi dikosongkan, `GRADLE_OPTS='-Dorg.gradle.jvmargs="-Xmx2G -XX:MaxMetaspaceSize=1G" -Dorg.gradle.daemon=false'`, serta `-P kotlin.incremental=false` (mengatasi bug path lintas drive `C:\`/`D:\` dan batas memori JVM 8 GiB tanpa mengubah kode): `flutter build apk --release --no-pub --dart-define=USE_MOCK=true` -> `app-release.apk` (`58.717.939` byte, penandatanganan debug karena `key.properties` tidak ada).
+  3. Mengganti nama menjadi `sigap-posko-0.1.0-mock.apk` dan membuat `sigap-posko-0.1.0-mock.apk.sha256` (`649e74515e1c526019b714d0398772f08d4abd4db8d88a03f93c75548cfb3ed4`).
+  4. Membuat tag `test-0.1.0-mock` (tidak berawalan `v`, sehingga workflow `release-android.yml` tidak terpicu) dan menerbitkan pre-release `https://github.com/NagataRafi/sigap-posko/releases/tag/test-0.1.0-mock` beserta catatan rilis berbahasa Indonesia.
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah kode sumber aplikasi/server/desain dan tidak membuat/menyimpan keystore di repo.
+  - Tidak ada rahasia (`key.properties`, keystore, `.env`) pada aset rilis.
+- **Berkas yang Diperbarui:** `docs/AI_LOG.md` (via PR kecil).
+- **Verifikasi:** `gh release view test-0.1.0-mock` (`isPrerelease: true`, aset APK + `.sha256`, arsip source code otomatis) dan `gh run list --workflow release-android.yml` (tidak terpicu).
