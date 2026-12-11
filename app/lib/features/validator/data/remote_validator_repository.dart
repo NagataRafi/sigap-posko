@@ -35,6 +35,7 @@ class RemoteValidatorRepository implements ValidatorRepository {
           lat: (coords['lat'] as num?)?.toDouble() ?? 0,
           lng: (coords['lng'] as num?)?.toDouble() ?? 0,
           address: json['address'] as String?,
+          description: json['description'] as String?,
           regionCode: json['region_code'] as String?,
           regionName: json['region_name'] as String?,
         );
@@ -65,6 +66,39 @@ class RemoteValidatorRepository implements ValidatorRepository {
           checklistSnapshot: rawSnap?.map(
             (k, v) => MapEntry(k, v == true),
           ),
+        );
+      }).toList();
+    } catch (error) {
+      throw ApiException.fromError(error);
+    }
+  }
+
+  @override
+  Future<List<PointReport>> fetchReports({String? status}) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/validator/reports',
+        queryParameters: <String, dynamic>{
+          if (status != null && status.isNotEmpty) 'status': status,
+        },
+      );
+      final items = (response.data?['items'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>();
+      return items.map((json) {
+        final rawType = json['type'] as String? ?? 'other';
+        final type = PointReportType.values.firstWhere(
+          (t) => t.apiValue == rawType,
+          orElse: () => PointReportType.other,
+        );
+        return PointReport(
+          id: json['id'] as String? ?? '',
+          pointId: json['point_id'] as String? ?? '',
+          type: type,
+          status: json['status'] as String? ?? 'open',
+          createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
+              DateTime.now().toUtc(),
+          note: json['note'] as String?,
+          photo: json['photo'] as String?,
         );
       }).toList();
     } catch (error) {

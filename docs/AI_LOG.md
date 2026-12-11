@@ -153,3 +153,26 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - Konfigurasi & Dokumen: `app/android/app/src/main/AndroidManifest.xml`, `app/ios/Runner/Info.plist`, `docs/COMPONENTS.md`, `docs/AI_LOG.md`
   - Pengujian: `app/test/{map_points_widget_test,skeleton_unit_test}.dart`
 - **Verifikasi:** `flutter analyze --no-pub --fatal-infos` (0 isu), `flutter test --no-pub -r expanded` (16/16 lulus), `flutter build web --no-pub --dart-define=USE_MOCK=true`, dan pemeriksaan CI GitHub Actions (`App CI`).
+
+---
+
+## Sesi 8 — 2026-12-11 (Fase 3: Validator, Checklist, Posko, Tentang & Atribusi)
+
+- **Tanggal:** 2026-12-11 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Neon
+- **Peran & Lingkup Tugas:** Flutter engineer — implementasi **Fase 3** pada branch `feature/fase-3-validator-checklist-posko` (`app/` + `docs/AI_LOG.md`):
+  1. **Validator (`07-Validator` & `Web-03-Validator`)**: antrean usulan per cakupan wilayah (`scopes`), layout split desktop >= 840dp, checklist fisik 6 butir wajib (`capacity_ok`, `water_ok`, `toilet_ok`, `disability_access_ok`, `fire_protection_ok`, `hazard_distance_ok`) + catatan, tombol Setujui (dialog konfirmasi, toast, pembaruan antrean/audit), tombol Tolak (alasan wajib min. 5 karakter), tab Laporan Kondisi (`GET /validator/reports` dengan filter `open`/`resolved`), tab Riwayat Audit (`GET /validator/audit`), guard peran (khusus `validator`/`admin`, peran `warga` diarahkan ke pengajuan validator di `/auth`), dan penanganan galat `401`, `403` (`OUT_OF_REGION_SCOPE`), `422`, `429`.
+  2. **Konteks Zona Bahaya**: hasil inspeksi `docs/api/openapi.yaml` memastikan endpoint hazard lookup belum tersedia, sehingga tidak ditampilkan di UI dan dilaporkan ke pengguna; butir `hazard_distance_ok` tetap penilaian manual relawan.
+  3. **Checklist Kesiapsiagaan (`05-Checklist-Kesiapsiagaan`)**: tab jenis ancaman (`Erupsi`, `Gempa`, `Longsor`), strip rujukan status MAGMA verbatim (`rawText`, atribusi `MAGMA Indonesia, PVMBG`, `FreshnessBadge`, tanpa tafsir sendiri), filter kelompok rentan (`Lansia`, `Balita`, `Disabilitas`), dan progres centang tersimpan lokal via `shared_preferences`.
+  4. **Posko (`08-Posko`)**: pemilihan posko, tab Logistik (masker, air bersih, obat, alat komunikasi) dan Jadwal Piket dengan input manual serta operasi `GET`/`PUT` sesuai kontrak (`PUT /posko/{id}/logistics`, `PUT /posko/{id}/shifts`).
+  5. **Tentang & Atribusi (`09-Tentang-Atribusi`)**: disclaimer, catatan tegas bukan kanal peringatan resmi PVMBG/pemerintah, atribusi MAGMA & OSM, serta daftar lisensi komponen terbuka disinkronkan dari `docs/COMPONENTS.md`.
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah `server/` maupun `docs/design/`.
+  - Mode mock (`USE_MOCK=true`) tetap berjalan penuh; tidak ada rahasia di klien.
+- **Berkas yang Dibuat / Diperbarui:**
+  - Validator: `app/lib/features/validator/{domain/validator_repository,data/mock_validator_repository,data/remote_validator_repository,data/validator_providers,presentation/validator_screen}.dart`
+  - Checklist: `app/lib/features/checklist/{data/mock_checklist_repository,data/checklist_providers,presentation/checklist_screen}.dart`
+  - Posko: `app/lib/features/posko/{domain/posko_models,domain/posko_repository,data/mock_posko_repository,data/remote_posko_repository,data/posko_providers,presentation/posko_screen}.dart`
+  - Tentang & Tes & Log: `app/lib/features/about/presentation/about_screen.dart`, `app/test/fase3_widget_test.dart`, `docs/AI_LOG.md`
+- **Verifikasi:** `flutter analyze --no-pub --fatal-infos` (0 isu), `flutter test --no-pub -r expanded` (23/23 lulus), dan pemeriksaan CI GitHub Actions (`App CI`).
