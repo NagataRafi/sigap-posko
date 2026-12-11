@@ -24,6 +24,12 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>SIGAP-Posko memerlukan akses lokasi untuk menampilkan titik kumpul terdekat dan menghitung rute evakuasi.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>SIGAP-Posko memerlukan akses galeri untuk melampirkan foto kondisi titik kumpul.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SIGAP-Posko memerlukan akses kamera untuk mengambil foto kondisi titik kumpul.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

@@ -129,3 +129,27 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - Fitur Auth, MAGMA, Points, Validator, States: `app/lib/features/auth/**`, `app/lib/features/magma_status/**`, `app/lib/features/points/**`, `app/lib/features/validator/**`, `app/lib/features/about/presentation/state_placeholder_screens.dart`
   - Pengujian & Log: `app/test/{beranda_widget_test,auth_widget_test,skeleton_unit_test}.dart`, `docs/AI_LOG.md`
 - **Verifikasi:** `flutter analyze --fatal-infos`, `flutter test`, uji jalan Chrome (`flutter run -d chrome --dart-define=USE_MOCK=true`), dan CI GitHub Actions (`App CI`).
+
+---
+
+## Sesi 7 — 2026-12-10 (Fase 2: Peta, Titik Kumpul, Rute, Tambah Titik, Laporan)
+
+- **Tanggal:** 2026-12-10 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Hydrogen
+- **Peran & Lingkup Tugas:** Flutter engineer — implementasi **Fase 2** pada branch `feature/fase-2-peta-titik` (`app/` + `docs/COMPONENTS.md` + `docs/AI_LOG.md`):
+  1. Layanan lokasi (`LocationService`, `userLocationProvider`) berbasis `geolocator` dengan penanganan izin ditolak, ditolak permanen, dan GPS nonaktif serta izin platform di `AndroidManifest.xml` dan `Info.plist`.
+  2. Kanvas peta OSM (`OsmMapCanvas`, `PointMapMarker`, `UserLocationMarker`) berbasis `flutter_map` + ubin `tile.openstreetmap.org` (`User-Agent` `org.sigapposko.sigap_posko`, `keepBuffer: 2`), atribusi `"© OpenStreetMap contributors"` via `AttributionBadge.osm()` (tanpa widget atribusi bawaan `flutter_map`), serta pembeda marker 2 status (ikon + border solid vs putus-putus, tanpa kata "resmi").
+  3. Layar **Peta Evakuasi (`02-Peta-Evakuasi` & `Web-02-Peta-Evakuasi`)**: filter status & akses disabilitas, bottom sheet detail (Rute & Detail, tinggi min 48dp), layout split desktop >= 840dp, state loading/kosong/error/offline, serta aksi `"Usulkan Titik"` wajib login.
+  4. Layar **Detail Titik & Rute (`03-Detail-Titik-Rute`)**: kapasitas, fasilitas, foto, cache luring detail titik (`OfflineHomeCache.savePointDetail`/`readPointDetail`) dengan `fetched_at` & `FreshnessBadge`, mini-map polyline dari `/route` (`foot` vs `car`), dan dialog `"Lapor Kondisi Titik"` (`POST /points/{id}/reports`, penanganan galat `401`/`403`/`422`/`429`).
+  5. Layar **Tambah Titik 5 Langkah (`04a`–`04e`)**: pin lokasi OSM + geolocator, kategori & kapasitas, fasilitas, unggah foto (`image_picker`) dengan validasi klien (JPG/JPEG/PNG <= 5 MB sebagai kemudahan; validasi utama di server), dan ringkasan kirim dengan status awal `Usulan Komunitas (Menunggu Verifikasi)`.
+  6. Mencatat lisensi `flutter_map`, `latlong2`, dan ubin/data OSM (`ODbL 1.0`) di `docs/COMPONENTS.md`.
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah `server/` maupun `docs/design/`.
+  - Tidak memanggil API MAGMA langsung dari klien; tanpa Google Maps/Firebase; tanpa rahasia di klien.
+- **Berkas yang Dibuat / Diperbarui:**
+  - Peta & Lokasi: `app/lib/features/map/data/location_service.dart`, `app/lib/features/map/presentation/{osm_map_widget,map_screen}.dart`
+  - Titik, Rute, Laporan, Cache: `app/lib/features/points/domain/{assembly_point,points_repository}.dart`, `app/lib/features/points/data/{mock_points_repository,remote_points_repository,points_providers}.dart`, `app/lib/features/points/presentation/{point_detail_screen,add_point_screen}.dart`, `app/lib/core/network/offline_home_cache.dart`
+  - Konfigurasi & Dokumen: `app/android/app/src/main/AndroidManifest.xml`, `app/ios/Runner/Info.plist`, `docs/COMPONENTS.md`, `docs/AI_LOG.md`
+  - Pengujian: `app/test/{map_points_widget_test,skeleton_unit_test}.dart`
+- **Verifikasi:** `flutter analyze --no-pub --fatal-infos` (0 isu), `flutter test --no-pub -r expanded` (16/16 lulus), `flutter build web --no-pub --dart-define=USE_MOCK=true`, dan pemeriksaan CI GitHub Actions (`App CI`).

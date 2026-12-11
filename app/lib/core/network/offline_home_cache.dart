@@ -35,6 +35,7 @@ class OfflineHomeCache {
 
   static const String _magmaKey = 'offline_magma_feed_v1';
   static const String _pointsKey = 'offline_nearest_points_v1';
+  static const String _pointDetailPrefix = 'offline_point_detail_v1_';
 
   final LocalCache _localCache;
 
@@ -216,6 +217,95 @@ class OfflineHomeCache {
                 DataFreshness.fresh
             ? DataFreshness.cache
             : computeClientFreshness(fetchedAt, now: now),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> savePointDetail(AssemblyPoint point) async {
+    final fetchedAt = (point.fetchedAt ?? DateTime.now()).toUtc();
+    final payload = <String, dynamic>{
+      'fetched_at': fetchedAt.toIso8601String(),
+      'id': point.id,
+      'name': point.name,
+      'status': point.status.name,
+      'category': point.category,
+      'capacity': point.capacity,
+      'has_water': point.hasWater,
+      'has_sanitation': point.hasSanitation,
+      'is_disability_accessible': point.isDisabilityAccessible,
+      'lat': point.lat,
+      'lng': point.lng,
+      'address': point.address,
+      'description': point.description,
+      'region_code': point.regionCode,
+      'region_name': point.regionName,
+      'distance_km': point.distanceKm,
+      'photos': point.photos
+          .map(
+            (ph) => <String, dynamic>{
+              'id': ph.id,
+              'point_id': ph.pointId,
+              'content_type': ph.contentType,
+              'url': ph.url,
+            },
+          )
+          .toList(),
+    };
+    await _localCache.writeString(
+      '$_pointDetailPrefix${point.id}',
+      jsonEncode(payload),
+    );
+  }
+
+  Future<AssemblyPoint?> readPointDetail(String id, {DateTime? now}) async {
+    final raw = await _localCache.readString('$_pointDetailPrefix$id');
+    if (raw == null || raw.isEmpty) return null;
+
+    try {
+      final p = jsonDecode(raw) as Map<String, dynamic>;
+      final fetchedAt =
+          DateTime.tryParse(p['fetched_at'] as String? ?? '') ??
+              (await _localCache.readSavedAt('$_pointDetailPrefix$id')) ??
+              DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+      final freshness = computeClientFreshness(fetchedAt, now: now);
+      final offlineFreshness =
+          freshness == DataFreshness.fresh ? DataFreshness.cache : freshness;
+      final photos = (p['photos'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<Map<String, dynamic>>()
+          .map(
+            (ph) => PointPhoto(
+              id: ph['id'] as String? ?? '',
+              pointId: ph['point_id'] as String? ?? id,
+              contentType: ph['content_type'] as String? ?? 'image/jpeg',
+              url: ph['url'] as String? ?? '',
+            ),
+          )
+          .toList();
+
+      return AssemblyPoint(
+        id: p['id'] as String? ?? id,
+        name: p['name'] as String? ?? '',
+        status: p['status'] == AssemblyPointStatus.verified.name
+            ? AssemblyPointStatus.verified
+            : AssemblyPointStatus.community,
+        category: p['category'] as String? ?? 'lainnya',
+        capacity: (p['capacity'] as num?)?.toInt() ?? 0,
+        hasWater: p['has_water'] as bool? ?? false,
+        hasSanitation: p['has_sanitation'] as bool? ?? false,
+        isDisabilityAccessible: p['is_disability_accessible'] as bool? ?? false,
+        lat: (p['lat'] as num?)?.toDouble() ?? 0,
+        lng: (p['lng'] as num?)?.toDouble() ?? 0,
+        address: p['address'] as String?,
+        description: p['description'] as String?,
+        regionCode: p['region_code'] as String?,
+        regionName: p['region_name'] as String?,
+        distanceKm: (p['distance_km'] as num?)?.toDouble(),
+        photos: photos,
+        fetchedAt: fetchedAt,
+        isFromCache: true,
+        clientFreshness: offlineFreshness,
       );
     } catch (_) {
       return null;
