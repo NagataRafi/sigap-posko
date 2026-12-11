@@ -238,6 +238,9 @@ class RemotePointsRepository implements PointsRepository {
         attribution:
             data['attribution'] as String? ?? ComplianceConstants.osmAttribution,
         cached: data['cached'] as bool? ?? false,
+        provider: data['provider'] as String? ?? 'osrm',
+        isSample: false,
+        isStraightLineFallback: false,
         geometryPoints: points,
       );
     } catch (error) {

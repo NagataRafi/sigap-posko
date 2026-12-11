@@ -216,3 +216,32 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - Tidak ada rahasia (`key.properties`, keystore, `.env`) pada aset rilis.
 - **Berkas yang Diperbarui:** `docs/AI_LOG.md` (via PR kecil).
 - **Verifikasi:** `gh release view test-0.1.0-mock` (`isPrerelease: true`, aset APK + `.sha256`, arsip source code otomatis) dan `gh run list --workflow release-android.yml` (tidak terpicu).
+
+---
+
+## Sesi 11 — 2026-12-11 (Fase 4: Rute Evakuasi Fallback & Lapisan Bahaya WMS MAGMA)
+
+- **Tanggal:** 2026-12-11 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Hydrogen
+- **Peran & Lingkup Tugas:** Flutter engineer — implementasi **Fase 4** pada branch `feature/fase-4-rute-wms` (`app/`, `docs/`, `.github/workflows/`, tanpa menyentuh `server/`, `docs/design/`, atau `docs/api/`):
+  1. **Rute Evakuasi (`03-Detail-Titik-Rute` & tombol `Rute`):**
+     - Mode mock menampilkan polyline contoh + label `"Data contoh"`.
+     - Mode remote memakai `/route`; jika gagal (error/timeout/429), otomatis fallback ke garis lurus putus-putus (`StrokePattern.dashed`) + jarak perkiraan Haversine dengan label tegas **"Jarak garis lurus, rute tidak tersedia"** dan tombol `"Coba Muat Ulang Rute"`.
+     - Tombol `"Rute"` di bottom sheet peta, sidebar desktop peta, dan header Detail Titik membuka/menggulir fokus ke bagian rute (`focusRoute`), menampilkan atribusi OSM serta nama layanan rute saat tersedia.
+  2. **Lapisan Bahaya WMS (`pmbgi`, WMS 1.1.1, tanpa `GetCapabilities`):**
+     - Konfigurasi `--dart-define=WMS_BASE_URL` di `AppConfig` dan workflow build (default `https://vsi.esdm.go.id/data/api/public/geohazard/map-layer/wms`, aman dialihkan ke proksi server untuk Web/CORS).
+     - Katalog 7 layer termasuk `pmbgi:prakiraan_{tahun}_{bulan}` (bulan tanpa nol di depan dari tanggal berjalan).
+     - Tombol `"Lapisan Bahaya"` di `MapScreen` (bottom sheet pada mobile, panel samping pada desktop/web): pilihan radio 1 layer aktif (default **MATI**), slider transparansi (`Opacity`), legenda `GetLegendGraphic` (`image/png`), atribusi `"Sumber: MAGMA Indonesia, PVMBG"`, disclaimer `"Bukan kanal peringatan resmi"`, batas zoom wajar (5–15), cache tile `BuiltInMapCachingProvider` (TTL 1 jam), tanpa prefetch/polling, serta sembunyikan otomatis dengan pesan jelas jika gagal muat.
+     - Pemeriksaan header HTTP terhadap `vsi.esdm.go.id` dari lingkungan lokal mengembalikan `403 Forbidden` tanpa header `Access-Control-Allow-Origin` -> didokumentasikan bahwa Web memerlukan proksi server via `WMS_BASE_URL`.
+  3. **Pengujian & Dokumentasi:** Menambahkan unit & widget test offline memakai stub `TileProvider` (`app/test/fase4_rute_wms_test.dart`), memperbarui `docs/COMPONENTS.md` dan `docs/AI_LOG.md`.
+- **Batas yang Dipatuhi:**
+  - Tidak mengubah `server/`, `docs/design/`, atau `docs/api/`.
+  - Pengujian tidak memanggil jaringan asli.
+- **Berkas yang Dibuat / Diperbarui:**
+  - `app/lib/core/config/app_config.dart`, `app/lib/core/routing/app_router.dart`
+  - `app/lib/features/points/{domain/assembly_point,data/mock_points_repository,data/remote_points_repository,data/points_providers,presentation/point_detail_screen}.dart`
+  - `app/lib/features/map/{domain/wms_hazard_layer,data/hazard_layer_provider,presentation/hazard_layer_panel,presentation/osm_map_widget,presentation/map_screen}.dart`
+  - `.github/workflows/{release-android,deploy-web,build-ios-unsigned}.yml`
+  - `app/test/fase4_rute_wms_test.dart`, `docs/{COMPONENTS,AI_LOG}.md`
+- **Verifikasi:** `flutter analyze --no-pub --fatal-infos`, `flutter test --no-pub -r expanded`, uji `flutter run -d chrome` / web build, dan pemeriksaan CI GitHub Actions (`App CI`).

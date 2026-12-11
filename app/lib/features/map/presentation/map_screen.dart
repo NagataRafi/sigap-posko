@@ -13,7 +13,10 @@ import '../../about/presentation/state_placeholder_screens.dart';
 import '../../auth/data/auth_providers.dart';
 import '../../points/data/points_providers.dart';
 import '../../points/domain/assembly_point.dart';
+import '../data/hazard_layer_provider.dart';
 import '../data/location_service.dart';
+import '../domain/wms_hazard_layer.dart';
+import 'hazard_layer_panel.dart';
 import 'osm_map_widget.dart';
 
 enum MapStatusFilter { all, verified, community }
@@ -32,6 +35,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   bool _disabilityOnly = false;
   String? _selectedPointId;
   bool _dismissedLocationBanner = false;
+  bool _showDesktopHazardPanel = false;
 
   @override
   void dispose() {
@@ -94,8 +98,20 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   Widget build(BuildContext context) {
     final pointsAsync = ref.watch(assemblyPointsProvider);
     final locationState = ref.watch(userLocationProvider);
+    final hazardState = ref.watch(hazardLayerControllerProvider);
+    final hazardLayers = ref.watch(magmaWmsLayersProvider);
     final isWide =
         MediaQuery.sizeOf(context).width >= AppBreakpoints.webDesktop;
+
+    WmsHazardLayer? activeWmsLayer;
+    if (hazardState.isLayerRenderActive) {
+      for (final layer in hazardLayers) {
+        if (layer.layerName == hazardState.selectedLayerName) {
+          activeWmsLayer = layer;
+          break;
+        }
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -198,6 +214,27 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                   selected: selected,
                   userPosition: locationState.position,
                   result: result,
+                  activeWmsLayer: activeWmsLayer,
+                  wmsOpacity: hazardState.opacity,
+                  wmsErrorMessage: hazardState.errorMessage,
+                  onOpenHazardLayers: () {
+                    if (isWide) {
+                      setState(
+                        () =>
+                            _showDesktopHazardPanel = !_showDesktopHazardPanel,
+                      );
+                    } else {
+                      showHazardLayerBottomSheet(context);
+                    }
+                  },
+                  onDismissWmsError: () => ref
+                      .read(hazardLayerControllerProvider.notifier)
+                      .dismissError(),
+                  onWmsTileError: activeWmsLayer == null
+                      ? null
+                      : () => ref
+                          .read(hazardLayerControllerProvider.notifier)
+                          .reportTileLoadFailure(activeWmsLayer!),
                   onRetry: () => ref.invalidate(assemblyPointsProvider),
                   onSelectPoint: (point) {
                     setState(() => _selectedPointId = point.id);
@@ -281,6 +318,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                         }),
                         onOpenDetail: (p) =>
                             context.push(AppRoutes.pointDetailPath(p.id)),
+                        onOpenRoute: (p) => context.push(
+                          '${AppRoutes.pointDetailPath(p.id)}?focus=route',
+                        ),
                       ),
                     ),
                     const VerticalDivider(width: 1),
@@ -308,6 +348,20 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                         ],
                       ),
                     ),
+                    if (_showDesktopHazardPanel) ...[
+                      const VerticalDivider(width: 1),
+                      SizedBox(
+                        width: 340,
+                        child: Material(
+                          color: Theme.of(context).colorScheme.surface,
+                          child: HazardLayerPanel(
+                            onClose: () => setState(
+                              () => _showDesktopHazardPanel = false,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 );
               },
@@ -439,9 +493,15 @@ class _MapPane extends StatelessWidget {
     required this.selected,
     required this.userPosition,
     required this.result,
+    required this.wmsOpacity,
+    required this.onOpenHazardLayers,
+    required this.onDismissWmsError,
     required this.onRetry,
     required this.onSelectPoint,
     required this.onClearSelection,
+    this.activeWmsLayer,
+    this.wmsErrorMessage,
+    this.onWmsTileError,
   });
 
   final MapController mapController;
@@ -449,6 +509,12 @@ class _MapPane extends StatelessWidget {
   final AssemblyPoint? selected;
   final LatLng? userPosition;
   final AssemblyPointListResult result;
+  final WmsHazardLayer? activeWmsLayer;
+  final double wmsOpacity;
+  final String? wmsErrorMessage;
+  final VoidCallback onOpenHazardLayers;
+  final VoidCallback onDismissWmsError;
+  final VoidCallback? onWmsTileError;
   final VoidCallback onRetry;
   final ValueChanged<AssemblyPoint> onSelectPoint;
   final VoidCallback onClearSelection;
@@ -487,21 +553,94 @@ class _MapPane extends StatelessWidget {
           mapController: mapController,
           initialCenter: center,
           markers: markers,
+          activeWmsLayer: activeWmsLayer,
+          wmsOpacity: wmsOpacity,
+          onWmsTileError: onWmsTileError,
           onTap: (_, _) => onClearSelection(),
         ),
-        if (result.isFromCache)
-          Positioned(
-            top: AppSpacing.s2,
-            left: AppSpacing.s2,
-            right: AppSpacing.s2,
-            child: OfflineCacheBanner(
-              freshness: result.clientFreshness,
-              lastFetchedLabel: result.fetchedAt != null
-                  ? _formatTime(result.fetchedAt!)
-                  : 'Cache lokal',
-              onRetry: onRetry,
-            ),
+        Positioned(
+          top: AppSpacing.s2,
+          left: AppSpacing.s2,
+          right: AppSpacing.s2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (result.isFromCache)
+                OfflineCacheBanner(
+                  freshness: result.clientFreshness,
+                  lastFetchedLabel: result.fetchedAt != null
+                      ? _formatTime(result.fetchedAt!)
+                      : 'Cache lokal',
+                  onRetry: onRetry,
+                ),
+              if (wmsErrorMessage != null) ...[
+                if (result.isFromCache) const SizedBox(height: AppSpacing.s2),
+                Material(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s3,
+                      vertical: AppSpacing.s2,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.layers_clear_outlined,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                        const SizedBox(width: AppSpacing.s2),
+                        Expanded(
+                          child: Text(
+                            wmsErrorMessage!,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onErrorContainer,
+                                ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Tutup pesan lapisan bahaya',
+                          onPressed: onDismissWmsError,
+                          icon: const Icon(Icons.close, size: 18),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
+        ),
+        Positioned(
+          top: wmsErrorMessage != null || result.isFromCache
+              ? AppSpacing.s12
+              : AppSpacing.s2,
+          right: AppSpacing.s2,
+          child: FilledButton.tonalIcon(
+            onPressed: onOpenHazardLayers,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, AppSpacing.minTouchTarget),
+              backgroundColor: activeWmsLayer != null
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : Theme.of(context)
+                      .colorScheme
+                      .surface
+                      .withValues(alpha: 0.94),
+            ),
+            icon: const Icon(
+              Icons.layers_outlined,
+              size: 18,
+              semanticLabel: 'Lapisan Bahaya',
+            ),
+            label: const Text('Lapisan Bahaya'),
+          ),
+        ),
       ],
     );
   }
@@ -663,6 +802,7 @@ class _DesktopPointsSidebar extends StatelessWidget {
     required this.onSelect,
     required this.onResetFilter,
     required this.onOpenDetail,
+    required this.onOpenRoute,
   });
 
   final List<AssemblyPoint> points;
@@ -670,6 +810,7 @@ class _DesktopPointsSidebar extends StatelessWidget {
   final ValueChanged<AssemblyPoint> onSelect;
   final VoidCallback onResetFilter;
   final ValueChanged<AssemblyPoint> onOpenDetail;
+  final ValueChanged<AssemblyPoint> onOpenRoute;
 
   @override
   Widget build(BuildContext context) {
@@ -722,12 +863,20 @@ class _DesktopPointsSidebar extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: AppSpacing.s2),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => onOpenDetail(point),
-                      child: const Text('Lihat Detail'),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => onOpenRoute(point),
+                        icon: const Icon(Icons.directions_outlined, size: 16),
+                        label: const Text('Rute'),
+                      ),
+                      const SizedBox(width: AppSpacing.s1),
+                      TextButton(
+                        onPressed: () => onOpenDetail(point),
+                        child: const Text('Lihat Detail'),
+                      ),
+                    ],
                   ),
                 ],
               ),
