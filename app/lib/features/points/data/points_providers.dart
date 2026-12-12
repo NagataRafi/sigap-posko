@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/network/api_error.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/offline_home_cache.dart';
 import '../domain/assembly_point.dart';
@@ -45,15 +46,30 @@ typedef RouteRequestKey = ({
   String pointId,
   double fromLat,
   double fromLng,
+  double toLat,
+  double toLng,
   String mode,
 });
 
 final evacuationRouteProvider =
-    FutureProvider.family<EvacuationRoute, RouteRequestKey>((ref, key) {
-  return ref.watch(pointsRepositoryProvider).getRoute(
-        fromLat: key.fromLat,
-        fromLng: key.fromLng,
-        toPointId: key.pointId,
-        mode: key.mode,
-      );
+    FutureProvider.family<EvacuationRoute, RouteRequestKey>((ref, key) async {
+  try {
+    return await ref.watch(pointsRepositoryProvider).getRoute(
+          fromLat: key.fromLat,
+          fromLng: key.fromLng,
+          toPointId: key.pointId,
+          mode: key.mode,
+        );
+  } catch (error) {
+    final apiError = ApiException.fromError(error);
+    return EvacuationRoute.straightLineFallback(
+      toPointId: key.pointId,
+      fromLat: key.fromLat,
+      fromLng: key.fromLng,
+      toLat: key.toLat,
+      toLng: key.toLng,
+      mode: key.mode,
+      reason: apiError.userFriendlyMessage,
+    );
+  }
 });

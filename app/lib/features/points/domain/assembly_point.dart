@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/compliance/compliance_constants.dart';
 import '../../../core/compliance/freshness_badge.dart';
 import '../../../core/theme/point_status_tokens.dart';
 
@@ -99,8 +100,42 @@ class EvacuationRoute {
     required this.durationSeconds,
     required this.attribution,
     required this.cached,
+    this.provider = 'route-service',
+    this.isSample = false,
+    this.isStraightLineFallback = false,
+    this.fallbackReason,
     this.geometryPoints = const <LatLng>[],
   });
+
+  factory EvacuationRoute.straightLineFallback({
+    required String toPointId,
+    required double fromLat,
+    required double fromLng,
+    required double toLat,
+    required double toLng,
+    String mode = 'foot',
+    String? reason,
+  }) {
+    final origin = LatLng(fromLat, fromLng);
+    final destination = LatLng(toLat, toLng);
+    final meters = const Distance().as(LengthUnit.Meter, origin, destination);
+    final speedMetersPerSecond = mode == 'car' ? 8.33 : 1.25;
+    final seconds = meters <= 0 ? 0.0 : (meters / speedMetersPerSecond);
+
+    return EvacuationRoute(
+      toPointId: toPointId,
+      mode: mode,
+      distanceMeters: meters,
+      durationSeconds: seconds,
+      attribution: ComplianceConstants.osmAttribution,
+      cached: false,
+      provider: 'haversine-fallback',
+      isSample: false,
+      isStraightLineFallback: true,
+      fallbackReason: reason,
+      geometryPoints: <LatLng>[origin, destination],
+    );
+  }
 
   final String toPointId;
   final String mode;
@@ -108,7 +143,27 @@ class EvacuationRoute {
   final double durationSeconds;
   final String attribution;
   final bool cached;
+  final String provider;
+  final bool isSample;
+  final bool isStraightLineFallback;
+  final String? fallbackReason;
   final List<LatLng> geometryPoints;
+
+  String get displayProviderName {
+    switch (provider.toLowerCase()) {
+      case 'osrm':
+      case 'osrm-stub':
+        return 'OSRM (via server)';
+      case 'ors':
+        return 'OpenRouteService (via server)';
+      case 'mock':
+        return 'Simulasi Contoh';
+      case 'haversine-fallback':
+        return 'Perkiraan Garis Lurus (Haversine)';
+      default:
+        return provider;
+    }
+  }
 }
 
 enum PointReportType {

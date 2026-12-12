@@ -90,6 +90,7 @@ GoRouter createAppRouter({
         name: 'point_detail',
         builder: (context, state) => PointDetailScreen(
           pointId: state.pathParameters['id'] ?? 'pt-001',
+          focusRoute: state.uri.queryParameters['focus'] == 'route',
         ),
       ),
       GoRoute(

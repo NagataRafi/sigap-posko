@@ -21,10 +21,12 @@ import '../domain/assembly_point.dart';
 class PointDetailScreen extends ConsumerStatefulWidget {
   const PointDetailScreen({
     required this.pointId,
+    this.focusRoute = false,
     super.key,
   });
 
   final String pointId;
+  final bool focusRoute;
 
   @override
   ConsumerState<PointDetailScreen> createState() => _PointDetailScreenState();
@@ -32,6 +34,25 @@ class PointDetailScreen extends ConsumerStatefulWidget {
 
 class _PointDetailScreenState extends ConsumerState<PointDetailScreen> {
   String _travelMode = 'foot';
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _routeSectionKey = GlobalKey();
+  bool _didAutoFocusRoute = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToRouteSection() {
+    final targetContext = _routeSectionKey.currentContext;
+    if (targetContext == null) return;
+    Scrollable.ensureVisible(
+      targetContext,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
 
   Future<void> _openReportDialog(AssemblyPoint point) async {
     final auth = ref.read(authSessionProvider);
@@ -102,11 +123,21 @@ class _PointDetailScreenState extends ConsumerState<PointDetailScreen> {
             pointId: point.id,
             fromLat: origin.latitude,
             fromLng: origin.longitude,
+            toLat: point.lat,
+            toLng: point.lng,
             mode: _travelMode,
           );
           final routeAsync = ref.watch(evacuationRouteProvider(routeKey));
 
+          if (widget.focusRoute && !_didAutoFocusRoute) {
+            _didAutoFocusRoute = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _scrollToRouteSection();
+            });
+          }
+
           return SingleChildScrollView(
+            controller: _scrollController,
             padding: const EdgeInsets.all(AppSpacing.s4),
             child: Center(
               child: ConstrainedBox(
@@ -127,11 +158,15 @@ class _PointDetailScreenState extends ConsumerState<PointDetailScreen> {
                       ),
                       const SizedBox(height: AppSpacing.s3),
                     ],
-                    _HeaderCard(point: point),
+                    _HeaderCard(
+                      point: point,
+                      onOpenRoute: _scrollToRouteSection,
+                    ),
                     const SizedBox(height: AppSpacing.s4),
                     _FacilitiesCard(point: point),
                     const SizedBox(height: AppSpacing.s4),
                     _RouteSectionCard(
+                      key: _routeSectionKey,
                       point: point,
                       origin: origin,
                       travelMode: _travelMode,
@@ -171,9 +206,13 @@ class _PointDetailScreenState extends ConsumerState<PointDetailScreen> {
 }
 
 class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({required this.point});
+  const _HeaderCard({
+    required this.point,
+    required this.onOpenRoute,
+  });
 
   final AssemblyPoint point;
+  final VoidCallback onOpenRoute;
 
   @override
   Widget build(BuildContext context) {
@@ -234,6 +273,21 @@ class _HeaderCard extends StatelessWidget {
                 ),
               ),
             ],
+            const SizedBox(height: AppSpacing.s3),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: onOpenRoute,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(120, AppSpacing.minTouchTarget),
+                ),
+                icon: const Icon(
+                  Icons.directions_outlined,
+                  semanticLabel: 'Buka rute',
+                ),
+                label: const Text('Rute'),
+              ),
+            ),
           ],
         ),
       ),
@@ -353,6 +407,7 @@ class _RouteSectionCard extends StatelessWidget {
     required this.routeAsync,
     required this.onRetryRoute,
     required this.onUseMyLocation,
+    super.key,
   });
 
   final AssemblyPoint point;
@@ -434,19 +489,90 @@ class _RouteSectionCard extends StatelessWidget {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    if (route.isStraightLineFallback) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(AppSpacing.s3),
+                        decoration: BoxDecoration(
+                          color: scheme.errorContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          border: Border.all(color: scheme.error),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.warning_amber_rounded,
+                                  size: 18,
+                                  color: scheme.onErrorContainer,
+                                  semanticLabel: 'Peringatan rute',
+                                ),
+                                const SizedBox(width: AppSpacing.s2),
+                                Expanded(
+                                  child: Text(
+                                    'Jarak garis lurus, rute tidak tersedia',
+                                    style: textTheme.titleSmall?.copyWith(
+                                      color: scheme.onErrorContainer,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (route.fallbackReason != null &&
+                                route.fallbackReason!.isNotEmpty) ...[
+                              const SizedBox(height: AppSpacing.s1),
+                              Text(
+                                route.fallbackReason!,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: scheme.onErrorContainer,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: AppSpacing.s2),
+                            TextButton.icon(
+                              onPressed: onRetryRoute,
+                              icon: const Icon(Icons.refresh, size: 16),
+                              label: const Text('Coba Muat Ulang Rute'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.s2),
+                    ],
+                    Wrap(
+                      spacing: AppSpacing.s2,
+                      runSpacing: AppSpacing.s1,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Icon(Icons.route, size: 18, color: scheme.primary),
-                        const SizedBox(width: AppSpacing.s2),
                         Text(
-                          '$distanceKm km • Estimasi $durationMinutes menit',
+                          route.isStraightLineFallback
+                              ? 'Perkiraan ~$distanceKm km • ~$durationMinutes menit'
+                              : '$distanceKm km • Estimasi $durationMinutes menit',
                           style: textTheme.titleSmall,
                         ),
+                        if (route.isSample)
+                          Chip(
+                            visualDensity: VisualDensity.compact,
+                            backgroundColor: scheme.secondaryContainer,
+                            label: Text(
+                              'Data contoh',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: scheme.onSecondaryContainer,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.s1),
                     Text(
-                      route.attribution,
+                      (!route.isSample && !route.isStraightLineFallback)
+                          ? '${route.attribution} • Layanan rute: ${route.displayProviderName}'
+                          : route.attribution,
                       style: textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -463,7 +589,14 @@ class _RouteSectionCard extends StatelessWidget {
                             Polyline(
                               points: polylinePoints,
                               strokeWidth: 4.5,
-                              color: scheme.primary,
+                              pattern: route.isStraightLineFallback
+                                  ? StrokePattern.dashed(
+                                      segments: const <double>[10, 6],
+                                    )
+                                  : const StrokePattern.solid(),
+                              color: route.isStraightLineFallback
+                                  ? scheme.error
+                                  : scheme.primary,
                             ),
                           ],
                           markers: [

@@ -64,11 +64,13 @@ jobs:
         env:
           USE_MOCK: ${{ vars.WEB_USE_MOCK || 'false' }}
           API_BASE_URL: ${{ vars.API_BASE_URL || 'http://localhost:8000/api/v1' }}
+          WMS_BASE_URL: ${{ vars.WMS_BASE_URL || 'https://vsi.esdm.go.id/data/api/public/geohazard/map-layer/wms' }}
         run: |
           flutter build web --release \
             --base-href "${{ steps.resolve-target.outputs.base_href }}" \
             --dart-define=USE_MOCK="$USE_MOCK" \
-            --dart-define=API_BASE_URL="$API_BASE_URL"
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=WMS_BASE_URL="$WMS_BASE_URL"
 
       - name: Upload Web build artifact
         uses: actions/upload-artifact@v4

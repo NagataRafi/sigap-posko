@@ -6,19 +6,45 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/compliance/attribution_badge.dart';
+import '../../../core/compliance/compliance_constants.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/design_tokens.dart';
 import '../../../core/theme/point_status_tokens.dart';
 import '../../points/domain/assembly_point.dart';
+import '../domain/wms_hazard_layer.dart';
 
 /// Dapat di-override ke `false` di widget test agar tidak memicu unduhan tile
-/// jaringan saat pengujian offline.
+/// OSM jaringan saat pengujian.
 final enableOsmNetworkTilesProvider = Provider<bool>((ref) => true);
+
+/// Cache provider bersama milik `flutter_map` dengan masa berlaku (1 jam).
+/// Pada platform web otomatis menjadi no-op aman sesuai implementasi `flutter_map`.
+final mapCachingProvider = Provider<MapCachingProvider>((ref) {
+  return BuiltInMapCachingProvider.getOrCreateInstance(
+    overrideFreshAge: const Duration(hours: 1),
+    maxCacheSize: 150 * 1024 * 1024,
+  );
+});
+
+/// `TileProvider` untuk ubin OSM; dapat di-override dengan stub di widget test.
+final osmTileProviderProvider = Provider<TileProvider>((ref) {
+  return NetworkTileProvider(
+    cachingProvider: ref.watch(mapCachingProvider),
+  );
+});
+
+/// `TileProvider` untuk lapisan WMS MAGMA; dapat di-override dengan stub di widget test.
+final wmsTileProviderProvider = Provider<TileProvider>((ref) {
+  return NetworkTileProvider(
+    cachingProvider: ref.watch(mapCachingProvider),
+  );
+});
 
 /// Default pusat peta area Merapi/Sleman saat lokasi pengguna belum tersedia.
 const kDefaultMapCenter = LatLng(-7.6800, 110.4150);
 
-/// Kanvas peta OSM menggunakan `flutter_map` dan `AttributionBadge.osm()`.
-/// Tidak memakai widget atribusi bawaan `flutter_map`.
+/// Kanvas peta OSM menggunakan `flutter_map` + lapisan WMS opsional (MAGMA, PVMBG)
+/// dan `AttributionBadge.osm()`. Tidak memakai widget atribusi bawaan `flutter_map`.
 class OsmMapCanvas extends ConsumerWidget {
   const OsmMapCanvas({
     required this.initialCenter,
@@ -26,6 +52,9 @@ class OsmMapCanvas extends ConsumerWidget {
     this.mapController,
     this.markers = const [],
     this.polylines = const [],
+    this.activeWmsLayer,
+    this.wmsOpacity = 0.65,
+    this.onWmsTileError,
     this.onTap,
     this.onPositionChanged,
     super.key,
@@ -36,13 +65,20 @@ class OsmMapCanvas extends ConsumerWidget {
   final MapController? mapController;
   final List<Marker> markers;
   final List<Polyline> polylines;
+  final WmsHazardLayer? activeWmsLayer;
+  final double wmsOpacity;
+  final VoidCallback? onWmsTileError;
   final void Function(TapPosition tapPosition, LatLng point)? onTap;
   final void Function(MapCamera camera, bool hasGesture)? onPositionChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enableTiles = ref.watch(enableOsmNetworkTilesProvider);
+    final config = ref.watch(appConfigProvider);
+    final osmTileProvider = ref.watch(osmTileProviderProvider);
+    final wmsTileProvider = ref.watch(wmsTileProviderProvider);
     final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
 
     return Stack(
       children: [
@@ -61,6 +97,7 @@ class OsmMapCanvas extends ConsumerWidget {
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'org.sigapposko.sigap_posko',
+                tileProvider: osmTileProvider,
                 keepBuffer: 2,
                 maxNativeZoom: 19,
               )
@@ -69,10 +106,85 @@ class OsmMapCanvas extends ConsumerWidget {
                 color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
                 child: const SizedBox.expand(),
               ),
+            if (activeWmsLayer != null)
+              Opacity(
+                opacity: wmsOpacity,
+                child: TileLayer(
+                  key: ValueKey('wms-${activeWmsLayer!.layerName}'),
+                  wmsOptions: WMSTileLayerOptions(
+                    baseUrl: config.wmsQueryBaseUrl,
+                    layers: <String>[activeWmsLayer!.layerName],
+                    format: 'image/png',
+                    version: '1.1.1',
+                    transparent: true,
+                    crs: const Epsg3857(),
+                  ),
+                  tileProvider: wmsTileProvider,
+                  userAgentPackageName: 'org.sigapposko.sigap_posko',
+                  minZoom: 5,
+                  maxZoom: 15,
+                  minNativeZoom: 5,
+                  maxNativeZoom: 14,
+                  keepBuffer: 0,
+                  panBuffer: 0,
+                  evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                  errorTileCallback: (_, _, _) {
+                    if (onWmsTileError != null) {
+                      Future.microtask(onWmsTileError!);
+                    }
+                  },
+                ),
+              ),
             if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
             if (markers.isNotEmpty) MarkerLayer(markers: markers),
           ],
         ),
+        if (activeWmsLayer != null)
+          Positioned(
+            left: AppSpacing.s2,
+            bottom: AppSpacing.s2,
+            child: IgnorePointer(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.surface.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                      color: scheme.outlineVariant.withValues(alpha: 0.8),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.s2,
+                      vertical: AppSpacing.s1,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          activeWmsLayer!.layerName,
+                          style: textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const AttributionBadge.magma(),
+                        Text(
+                          ComplianceConstants.disclaimerShort,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         Positioned(
           right: AppSpacing.s2,
           bottom: AppSpacing.s2,

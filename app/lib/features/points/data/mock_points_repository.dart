@@ -184,6 +184,9 @@ class MockPointsRepository implements PointsRepository {
       durationSeconds: mode == 'car' ? 240 : 900,
       attribution: ComplianceConstants.osmAttribution,
       cached: true,
+      provider: 'mock',
+      isSample: true,
+      isStraightLineFallback: false,
       geometryPoints: <LatLng>[
         LatLng(fromLat, fromLng),
         LatLng(midLat, midLng),
