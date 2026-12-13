@@ -9,10 +9,26 @@ from app.models.enums import MagmaFreshness, MagmaMode
 from app.schemas.common import Coordinates
 
 MAGMA_SOURCE_NAME: Literal["MAGMA Indonesia, PVMBG"] = "MAGMA Indonesia, PVMBG"
+PMBGI_WORKSPACE = "pmbgi"
 MAGMA_DISCLAIMER = (
     "Bukan kanal peringatan resmi. Rujuk selalu informasi resmi "
     "MAGMA Indonesia (PVMBG) dan BPBD setempat."
 )
+
+
+class MagmaLayerInfo(BaseModel):
+    name: str
+    qualified_name: str
+    title: str
+    category: str
+    is_dynamic_monthly: bool = False
+
+
+class MagmaLayerListResponse(BaseModel):
+    workspace: str = PMBGI_WORKSPACE
+    source: Literal["MAGMA Indonesia, PVMBG"] = MAGMA_SOURCE_NAME
+    disclaimer: str = MAGMA_DISCLAIMER
+    layers: list[MagmaLayerInfo]
 
 
 class MagmaStatusItem(BaseModel):

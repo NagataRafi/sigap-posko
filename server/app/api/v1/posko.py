@@ -1,13 +1,16 @@
-"""Stub endpoint posko (/posko/{id}/logistics dan /posko/{id}/shifts)."""
+"""Endpoint posko (/posko/{id}/logistics dan /posko/{id}/shifts)."""
 
 import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, status
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import AuthenticatedUser, require_roles
+from app.api.deps import AuthenticatedUser, get_optional_db_session, require_roles
 from app.core.errors import AppError
 from app.models.enums import StockStatus, UserRole
+from app.models.posko import Posko, PoskoLogistic, PoskoShift
 from app.schemas.posko import (
     PoskoLogisticItem,
     PoskoLogisticsResponse,
@@ -34,13 +37,54 @@ def _ensure_stub_posko(posko_id: uuid.UUID) -> str:
     return DEMO_POSKO_NAME
 
 
+async def _get_db_posko(session: AsyncSession, posko_id: uuid.UUID) -> Posko:
+    posko = await session.scalar(select(Posko).where(Posko.id == posko_id))
+    if posko is None:
+        raise AppError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code="POSKO_NOT_FOUND",
+            message=f"Posko dengan id '{posko_id}' tidak ditemukan.",
+        )
+    return posko
+
+
 @router.get(
     "/{posko_id}/logistics",
     response_model=PoskoLogisticsResponse,
     operation_id="getPoskoLogistics",
 )
-async def get_posko_logistics(posko_id: uuid.UUID) -> PoskoLogisticsResponse:
-    """Stub daftar stok logistik posko."""
+async def get_posko_logistics(
+    posko_id: uuid.UUID,
+    session: AsyncSession | None = Depends(get_optional_db_session),
+) -> PoskoLogisticsResponse:
+    """Daftar stok logistik posko."""
+    if session is not None:
+        posko = await _get_db_posko(session, posko_id)
+        rows = (
+            await session.scalars(
+                select(PoskoLogistic)
+                .where(PoskoLogistic.posko_id == posko_id)
+                .order_by(PoskoLogistic.item_code.asc())
+            )
+        ).all()
+        updated_at = max((r.updated_at for r in rows), default=posko.updated_at)
+        return PoskoLogisticsResponse(
+            posko_id=posko.id,
+            posko_name=posko.name,
+            items=[
+                PoskoLogisticItem(
+                    item_code=r.item_code,
+                    item_name=r.item_name,
+                    category=r.category,
+                    quantity=r.quantity,
+                    unit=r.unit,
+                    stock_status=r.stock_status,
+                )
+                for r in rows
+            ],
+            updated_at=updated_at,
+        )
+
     posko_name = _ensure_stub_posko(posko_id)
     return PoskoLogisticsResponse(
         posko_id=posko_id,
@@ -91,9 +135,35 @@ async def get_posko_logistics(posko_id: uuid.UUID) -> PoskoLogisticsResponse:
 async def update_posko_logistics(
     posko_id: uuid.UUID,
     payload: PoskoLogisticsUpdateRequest,
-    _user: AuthenticatedUser = Depends(_require_posko_editor),
+    user: AuthenticatedUser = Depends(_require_posko_editor),
+    session: AsyncSession | None = Depends(get_optional_db_session),
 ) -> PoskoLogisticsResponse:
-    """Stub pembaruan stok logistik posko."""
+    """Pembaruan stok logistik posko."""
+    if session is not None:
+        posko = await _get_db_posko(session, posko_id)
+        await session.execute(delete(PoskoLogistic).where(PoskoLogistic.posko_id == posko_id))
+        for item in payload.items:
+            session.add(
+                PoskoLogistic(
+                    id=uuid.uuid4(),
+                    posko_id=posko_id,
+                    item_code=item.item_code,
+                    item_name=item.item_name,
+                    category=item.category,
+                    quantity=item.quantity,
+                    unit=item.unit,
+                    stock_status=item.stock_status,
+                    updated_by=user.id,
+                )
+            )
+        await session.commit()
+        return PoskoLogisticsResponse(
+            posko_id=posko.id,
+            posko_name=posko.name,
+            items=payload.items,
+            updated_at=datetime.now(UTC),
+        )
+
     posko_name = _ensure_stub_posko(posko_id)
     return PoskoLogisticsResponse(
         posko_id=posko_id,
@@ -108,8 +178,39 @@ async def update_posko_logistics(
     response_model=PoskoShiftsResponse,
     operation_id="getPoskoShifts",
 )
-async def get_posko_shifts(posko_id: uuid.UUID) -> PoskoShiftsResponse:
-    """Stub jadwal piket relawan posko."""
+async def get_posko_shifts(
+    posko_id: uuid.UUID,
+    session: AsyncSession | None = Depends(get_optional_db_session),
+) -> PoskoShiftsResponse:
+    """Daftar jadwal piket relawan posko."""
+    if session is not None:
+        posko = await _get_db_posko(session, posko_id)
+        rows = (
+            await session.scalars(
+                select(PoskoShift)
+                .where(PoskoShift.posko_id == posko_id)
+                .order_by(PoskoShift.starts_at.asc())
+            )
+        ).all()
+        updated_at = max((r.updated_at for r in rows), default=posko.updated_at)
+        return PoskoShiftsResponse(
+            posko_id=posko.id,
+            posko_name=posko.name,
+            shifts=[
+                PoskoShiftItem(
+                    shift_name=r.shift_name,
+                    volunteer_name=r.volunteer_name,
+                    role_label=r.role_label,
+                    contact_phone=r.contact_phone,
+                    starts_at=r.starts_at,
+                    ends_at=r.ends_at,
+                    notes=r.notes,
+                )
+                for r in rows
+            ],
+            updated_at=updated_at,
+        )
+
     posko_name = _ensure_stub_posko(posko_id)
     return PoskoShiftsResponse(
         posko_id=posko_id,
@@ -147,8 +248,34 @@ async def update_posko_shifts(
     posko_id: uuid.UUID,
     payload: PoskoShiftsUpdateRequest,
     _user: AuthenticatedUser = Depends(_require_posko_editor),
+    session: AsyncSession | None = Depends(get_optional_db_session),
 ) -> PoskoShiftsResponse:
-    """Stub pembaruan jadwal piket relawan posko."""
+    """Pembaruan jadwal piket relawan posko."""
+    if session is not None:
+        posko = await _get_db_posko(session, posko_id)
+        await session.execute(delete(PoskoShift).where(PoskoShift.posko_id == posko_id))
+        for s in payload.shifts:
+            session.add(
+                PoskoShift(
+                    id=uuid.uuid4(),
+                    posko_id=posko_id,
+                    shift_name=s.shift_name,
+                    volunteer_name=s.volunteer_name,
+                    role_label=s.role_label,
+                    contact_phone=s.contact_phone,
+                    starts_at=s.starts_at,
+                    ends_at=s.ends_at,
+                    notes=s.notes,
+                )
+            )
+        await session.commit()
+        return PoskoShiftsResponse(
+            posko_id=posko.id,
+            posko_name=posko.name,
+            shifts=payload.shifts,
+            updated_at=datetime.now(UTC),
+        )
+
     posko_name = _ensure_stub_posko(posko_id)
     return PoskoShiftsResponse(
         posko_id=posko_id,

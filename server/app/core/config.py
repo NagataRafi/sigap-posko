@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # MAGMA Indonesia (PVMBG) — hanya di server, tidak pernah diekspos ke klien
     magma_mode: Literal["mock", "real"] = "mock"
     magma_base_url: str = ""
+    magma_auth_path: str = "/api/v1/login"
+    magma_status_path: str = "/api/v1/status"
+    magma_geoserver_url: str = ""
     magma_app_id: SecretStr = SecretStr("")
     magma_secret_key: SecretStr = SecretStr("")
 
@@ -46,6 +49,7 @@ class Settings(BaseSettings):
     magma_login_min_interval_seconds: int = Field(default=3600, ge=3600)
     magma_min_poll_interval_seconds: float = Field(default=3.0, ge=3.0)
     magma_data_cache_ttl_seconds: int = Field(default=60, ge=3)
+    magma_layer_cache_ttl_seconds: int = Field(default=300, ge=10)
     magma_stale_max_age_seconds: int = Field(default=86400, ge=60)
 
     # Routing proxy (OSRM / ORS)

@@ -1,17 +1,19 @@
 """Dependency FastAPI untuk autentikasi JWT, otorisasi peran/wilayah, rate limit, dan MAGMA."""
 
 import uuid
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from functools import lru_cache
 
 import jwt
 from fastapi import Depends, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import decode_access_token
+from app.db.session import AsyncSessionLocal
 from app.models.enums import UserRole
 from app.schemas.auth import ValidatorScopeItem
 from app.services.endpoint_rate_limiter import EndpointRateLimitPolicy
@@ -146,3 +148,14 @@ def raise_if_rate_limited(check_fn: Callable[[], None]) -> None:
             code="RATE_LIMITED",
             message=str(exc),
         ) from exc
+
+
+async def get_optional_db_session(
+    settings: Settings = Depends(get_settings),
+) -> AsyncGenerator[AsyncSession | None, None]:
+    """Menyediakan AsyncSession PostgreSQL pada mode non-test, atau None saat app_env=test."""
+    if settings.app_env == "test":
+        yield None
+        return
+    async with AsyncSessionLocal() as session:
+        yield session

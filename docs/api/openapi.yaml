@@ -280,6 +280,40 @@ paths:
         "503":
           $ref: "#/components/responses/Error503"
 
+  /magma/layers:
+    get:
+      tags: [MAGMA]
+      operationId: listMagmaLayers
+      summary: Daftar layer peta kebencanaan resmi workspace pmbgi
+      responses:
+        "200":
+          description: Daftar layer resmi pmbgi beserta layer prakiraan bulanan
+
+  /magma/layers/{id}:
+    get:
+      tags: [MAGMA]
+      operationId: getMagmaLayer
+      summary: Proksi layer WMS/WFS pmbgi:<nama_layer> melalui server
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: service
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [wms, wfs]
+      responses:
+        "200":
+          description: Konten PNG WMS atau GeoJSON WFS dari layer pmbgi
+        "400":
+          $ref: "#/components/responses/Error400"
+        "429":
+          $ref: "#/components/responses/Error429"
+
   /points:
     get:
       tags: [Points]
