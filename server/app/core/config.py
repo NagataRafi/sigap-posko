@@ -36,13 +36,15 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = Field(default=60, ge=5, le=1440)
 
     # MAGMA Indonesia (PVMBG) — hanya di server, tidak pernah diekspos ke klien
-    magma_mode: Literal["mock", "real"] = "mock"
+    magma_mode: Literal["mock", "real", "snapshot"] = "mock"
     magma_base_url: str = ""
-    magma_auth_path: str = "/api/v1/login"
-    magma_status_path: str = "/api/v1/status"
+    magma_auth_path: str = "/api/login/stakeholder"
+    magma_status_path: str = "/api/v2/volcano/var"
     magma_geoserver_url: str = ""
     magma_app_id: SecretStr = SecretStr("")
     magma_secret_key: SecretStr = SecretStr("")
+    magma_token_store_path: str = "data/magma_token.json"
+    magma_snapshot_path: str = "data/magma_snapshot.json"
 
     # Kebijakan batas frekuensi & cache MAGMA (aturan kompetisi)
     magma_token_ttl_seconds: int = Field(default=3600, ge=3600)

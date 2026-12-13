@@ -62,3 +62,4 @@ class MagmaFreshness(StrEnum):
 class MagmaMode(StrEnum):
     MOCK = "mock"
     REAL = "real"
+    SNAPSHOT = "snapshot"

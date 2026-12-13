@@ -1,10 +1,15 @@
 """Fixture pytest bersama untuk pengujian FastAPI."""
 
+import os
 from collections.abc import Iterator
 
+# Paksa mode mock sebelum modul config/app diimpor agar .env lokal
+# tidak pernah memanggil MAGMA live.
+os.environ["MAGMA_MODE"] = "mock"
+
 import pytest
-from app.api.deps import get_endpoint_rate_limiter
-from app.core.config import Settings
+from app.api.deps import _cached_magma_client, get_endpoint_rate_limiter
+from app.core.config import Settings, get_settings
 from app.core.security import create_access_token
 from app.main import create_app
 from fastapi.testclient import TestClient
@@ -14,6 +19,24 @@ _ROLE_SUBJECTS: dict[str, str] = {
     "validator": "11111111-1111-4111-8111-111111111102",
     "admin": "11111111-1111-4111-8111-111111111103",
 }
+
+
+@pytest.fixture(scope="session", autouse=True)
+def force_mock_magma_mode() -> Iterator[None]:
+    """Memaksa MAGMA_MODE=mock untuk seluruh sesi pytest tanpa mengubah .env lokal."""
+    original = os.environ.get("MAGMA_MODE")
+    os.environ["MAGMA_MODE"] = "mock"
+    get_settings.cache_clear()
+    _cached_magma_client.cache_clear()
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()
+        _cached_magma_client.cache_clear()
+        if original is None:
+            os.environ.pop("MAGMA_MODE", None)
+        else:
+            os.environ["MAGMA_MODE"] = original
 
 
 @pytest.fixture(autouse=True)

@@ -245,3 +245,12 @@ Dokumen ini mencatat pemakaian alat bantu AI secara transparan sesuai aturan kom
   - `.github/workflows/{release-android,deploy-web,build-ios-unsigned}.yml`
   - `app/test/fase4_rute_wms_test.dart`, `docs/{COMPONENTS,AI_LOG}.md`
 - **Verifikasi:** `flutter analyze --no-pub --fatal-infos`, `flutter test --no-pub -r expanded`, uji `flutter run -d chrome` / web build, dan pemeriksaan CI GitHub Actions (`App CI`).
+
+---
+
+## Sesi 12 — 2026-12-13 (`fix/real-magma-client`)
+
+- **Tanggal:** 2026-12-13 (WIB)
+- **Alat:** Antigravity IDE (coding assistant agent)
+- **Model:** Gemini 4 Hydrogen
+- **Ringkasan:** Perbaikan `RealMagmaClient` (path login `/api/login/stakeholder` via query param, token persisten `MagmaTokenStore`, mapper `/api/v2/volcano/var`, logging tersanitasi tanpa query string/`secret_key`, shared `httpx.AsyncClient` + header browser + warmup WAF), penambahan fallback `SnapshotMagmaClient` (`MAGMA_MODE=snapshot` + `POST /api/v1/admin/magma/snapshot`), serta penguncian `MAGMA_MODE=mock` di `server/tests/conftest.py`. Implementasi selesai dan lulus uji otomatis (29 tes), namun verifikasi live terhambat WAF ESDM (`HTTP 403`, termasuk dari runner GitHub Actions `ubuntu-latest`) — telah dilaporkan ke panitia.
