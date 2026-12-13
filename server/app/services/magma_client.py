@@ -347,9 +347,7 @@ class SnapshotMagmaClient(MagmaClient):
         height: int = 512,
         srs: str = "EPSG:4326",
     ) -> tuple[bytes, str, MagmaFreshness, str]:
-        raise MagmaUpstreamError(
-            "Mode snapshot tidak menyediakan proxy layer WMS/WFS langsung."
-        )
+        raise MagmaUpstreamError("Mode snapshot tidak menyediakan proxy layer WMS/WFS langsung.")
 
 
 class RealMagmaClient(MagmaClient):
@@ -441,9 +439,7 @@ class RealMagmaClient(MagmaClient):
         if self._token_store is not None:
             persisted = self._token_store.load()
             if persisted is not None:
-                self._rate_policy._token_cache.set(
-                    MagmaRatePolicy.TOKEN_CACHE_KEY, persisted.token
-                )
+                self._rate_policy._token_cache.set(MagmaRatePolicy.TOKEN_CACHE_KEY, persisted.token)
                 return persisted.token
 
         if not self._base_url or not self._app_id or not self._secret_key:
