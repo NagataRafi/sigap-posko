@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AuthenticatedUser, get_optional_db_session, require_roles
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.models.enums import UserRole, ValidatorRequestStatus
 from app.models.user import User
@@ -19,6 +20,10 @@ from app.schemas.auth import (
     ValidatorRequestListResponse,
     ValidatorRequestResponse,
 )
+from app.schemas.magma import MAGMA_SOURCE_NAME
+from app.services.magma_client import MagmaUpstreamError, RealMagmaClient
+from app.services.magma_store import MagmaSnapshotStore, MagmaTokenStore
+from app.services.rate_limiter import MagmaRatePolicy, RateLimitExceededError
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 _require_admin = require_roles(UserRole.ADMIN)
@@ -206,3 +211,66 @@ async def reject_validator_request(
             "rejection_reason": payload.reason,
         }
     )
+
+
+@router.post(
+    "/magma/snapshot",
+    operation_id="createMagmaSnapshot",
+    include_in_schema=False,
+)
+async def create_magma_snapshot(
+    admin: AuthenticatedUser = Depends(_require_admin),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, object]:
+    """Mengambil data asli MAGMA sekali via RealMagmaClient lalu menyimpannya sebagai snapshot.
+
+    Digunakan bersama `MAGMA_MODE=snapshot` sebagai fallback demo agar presentasi tetap
+    memakai data asli MAGMA dengan `fetched_at` yang jujur tanpa memanggil API live berulang.
+    """
+    _ = admin
+    rate_policy = MagmaRatePolicy(
+        login_min_interval_seconds=float(settings.magma_login_min_interval_seconds),
+        token_ttl_seconds=float(settings.magma_token_ttl_seconds),
+        min_poll_interval_seconds=settings.magma_min_poll_interval_seconds,
+    )
+    client = RealMagmaClient(
+        base_url=settings.magma_base_url,
+        app_id=settings.magma_app_id.get_secret_value(),
+        secret_key=settings.magma_secret_key.get_secret_value(),
+        auth_path=settings.magma_auth_path,
+        status_path=settings.magma_status_path,
+        geoserver_url=settings.magma_geoserver_url,
+        rate_policy=rate_policy,
+        token_store=MagmaTokenStore(settings.magma_token_store_path),
+        cache_ttl_seconds=float(settings.magma_data_cache_ttl_seconds),
+        layer_cache_ttl_seconds=float(settings.magma_layer_cache_ttl_seconds),
+        stale_max_age_seconds=float(settings.magma_stale_max_age_seconds),
+    )
+    try:
+        result = await client.fetch_status()
+    except RateLimitExceededError as exc:
+        raise AppError(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            code="MAGMA_RATE_LIMITED",
+            message=str(exc),
+        ) from exc
+    except MagmaUpstreamError as exc:
+        raise AppError(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            code="MAGMA_UPSTREAM_ERROR",
+            message=str(exc),
+        ) from exc
+
+    store = MagmaSnapshotStore(settings.magma_snapshot_path)
+    store.save(
+        fetched_at=result.fetched_at,
+        source_path=settings.magma_status_path,
+        items=result.items,
+    )
+    return {
+        "source": MAGMA_SOURCE_NAME,
+        "source_path": settings.magma_status_path,
+        "fetched_at": result.fetched_at.isoformat(),
+        "item_count": len(result.items),
+        "snapshot_path": str(store.path),
+    }

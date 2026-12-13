@@ -2,6 +2,7 @@
 
 import base64
 import json
+import logging
 import re
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
@@ -22,7 +23,15 @@ from app.schemas.magma import (
     MagmaStatusListResponse,
 )
 from app.services.cache import TTLCache
+from app.services.magma_store import (
+    MagmaSnapshotStore,
+    MagmaTokenStore,
+    StoredMagmaToken,
+    parse_magma_expiry,
+)
 from app.services.rate_limiter import MagmaRatePolicy, RateLimitExceededError
+
+logger = logging.getLogger(__name__)
 
 PMBGI_STATIC_LAYERS: dict[str, tuple[str, str]] = {
     "KRB_GA_2023_KSP": ("Kawasan Rawan Bencana Gunungapi (KRB)", "gunung_api"),
@@ -267,11 +276,87 @@ class MockMagmaClient(MagmaClient):
         return payload, content_type, MagmaFreshness.FRESH, qualified
 
 
+class SnapshotMagmaClient(MagmaClient):
+    """Klien fallback yang membaca snapshot data asli MAGMA dari disk server.
+
+    Menampilkan `fetched_at` asli saat snapshot diambil dan menurunkan status
+    `freshness` menjadi `stale` bila melewati `stale_max_age_seconds`.
+    """
+
+    def __init__(
+        self,
+        *,
+        snapshot_store: MagmaSnapshotStore,
+        stale_max_age_seconds: float = 86400.0,
+    ) -> None:
+        self._snapshot_store = snapshot_store
+        self._stale_max_age_seconds = stale_max_age_seconds
+
+    async def fetch_status(
+        self,
+        *,
+        hazard_type: str | None = None,
+        region: str | None = None,
+    ) -> MagmaStatusListResponse:
+        snapshot = self._snapshot_store.load()
+        if snapshot is None:
+            raise MagmaUpstreamError(
+                "Snapshot MAGMA belum tersedia. Jalankan POST /api/v1/admin/magma/snapshot "
+                "terlebih dahulu dengan akun admin."
+            )
+
+        now = datetime.now(UTC)
+        age_seconds = (now - snapshot.fetched_at).total_seconds()
+        freshness = (
+            MagmaFreshness.STALE
+            if age_seconds > self._stale_max_age_seconds
+            else MagmaFreshness.CACHE
+        )
+
+        items = [
+            item.model_copy(
+                update={
+                    "fetched_at": snapshot.fetched_at,
+                    "freshness": freshness,
+                    "is_sample": False,
+                }
+            )
+            for item in snapshot.items
+        ]
+        if hazard_type:
+            target_type = hazard_type.strip().lower()
+            items = [item for item in items if item.hazard_type.lower() == target_type]
+        if region:
+            target_region = region.strip().lower()
+            items = [item for item in items if target_region in item.region.lower()]
+
+        return MagmaStatusListResponse(
+            mode=MagmaMode.SNAPSHOT,
+            disclaimer=MAGMA_DISCLAIMER,
+            fetched_at=snapshot.fetched_at,
+            items=items,
+        )
+
+    async def fetch_layer(
+        self,
+        *,
+        layer_name: str,
+        service: Literal["wms", "wfs"] = "wms",
+        bbox: str | None = None,
+        width: int = 512,
+        height: int = 512,
+        srs: str = "EPSG:4326",
+    ) -> tuple[bytes, str, MagmaFreshness, str]:
+        raise MagmaUpstreamError(
+            "Mode snapshot tidak menyediakan proxy layer WMS/WFS langsung."
+        )
+
+
 class RealMagmaClient(MagmaClient):
     """Klien resmi API MAGMA Indonesia (PVMBG) & GeoServer workspace `pmbgi`.
 
     Membungkus:
-    - `MagmaRatePolicy.get_or_refresh_token` (login maks 1x/jam, cache token di server)
+    - Penyimpanan token persisten (`MagmaTokenStore`) + `MagmaRatePolicy` (login maks 1x/jam)
     - `MagmaRatePolicy.acquire_data_fetch_slot` (jarak polling upstream >= 3 detik)
     - `TTLCache` untuk melayani pembacaan berulang dan fallback `stale`.
     """
@@ -282,10 +367,11 @@ class RealMagmaClient(MagmaClient):
         base_url: str,
         app_id: str,
         secret_key: str,
-        auth_path: str = "/api/v1/login",
-        status_path: str = "/api/v1/status",
+        auth_path: str = "/api/login/stakeholder",
+        status_path: str = "/api/v2/volcano/var",
         geoserver_url: str = "",
         rate_policy: MagmaRatePolicy | None = None,
+        token_store: MagmaTokenStore | None = None,
         cache: TTLCache[list[MagmaStatusItem]] | None = None,
         layer_cache: TTLCache[tuple[bytes, str]] | None = None,
         cache_ttl_seconds: float = 60.0,
@@ -302,6 +388,7 @@ class RealMagmaClient(MagmaClient):
             geoserver_url.rstrip("/") if geoserver_url else f"{self._base_url}/geoserver"
         )
         self._rate_policy = rate_policy or MagmaRatePolicy()
+        self._token_store = token_store
         self._cache = cache or TTLCache(
             default_ttl_seconds=cache_ttl_seconds,
             default_stale_max_age_seconds=stale_max_age_seconds,
@@ -313,15 +400,51 @@ class RealMagmaClient(MagmaClient):
             clock=self._rate_policy._clock,
         )
         self._transport = transport
+        self._http_client: httpx.AsyncClient | None = None
 
-    def _build_http_client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(timeout=15.0, transport=self._transport)
+    _WAF_WARMUP_URL = "https://vsi.esdm.go.id/portalmbg/"
+    _BROWSER_USER_AGENT = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+    )
+    _DEFAULT_HEADERS = {
+        "User-Agent": _BROWSER_USER_AGENT,
+        "Referer": "https://esdm.go.id",
+    }
+
+    def _get_http_client(self) -> httpx.AsyncClient:
+        """Mengembalikan SATU httpx.AsyncClient bersama agar cookie jar WAF tetap aktif."""
+        if self._http_client is None or self._http_client.is_closed:
+            self._http_client = httpx.AsyncClient(
+                timeout=15.0,
+                headers=dict(self._DEFAULT_HEADERS),
+                transport=self._transport,
+            )
+        return self._http_client
+
+    async def _warmup_waf_cookies(self, client: httpx.AsyncClient) -> None:
+        """Melakukan 1x GET ke /portalmbg/ untuk memperoleh cookie sesi TS* dari WAF."""
+        try:
+            await client.get(self._WAF_WARMUP_URL)
+        except httpx.HTTPError as exc:
+            logger.info(
+                "MAGMA WAF warmup skipped (%s)",
+                type(exc).__name__,
+            )
 
     async def _ensure_bearer_token(self, client: httpx.AsyncClient) -> str:
-        """Mengambil bearer token dari cache server atau login ulang (maks 1x/jam)."""
+        """Mengambil token dari cache/store persisten atau login ulang (maks 1x/jam)."""
         cached = self._rate_policy._token_cache.get(MagmaRatePolicy.TOKEN_CACHE_KEY)
         if cached is not None:
             return cached.value
+
+        if self._token_store is not None:
+            persisted = self._token_store.load()
+            if persisted is not None:
+                self._rate_policy._token_cache.set(
+                    MagmaRatePolicy.TOKEN_CACHE_KEY, persisted.token
+                )
+                return persisted.token
 
         if not self._base_url or not self._app_id or not self._secret_key:
             raise MagmaUpstreamError(
@@ -329,76 +452,155 @@ class RealMagmaClient(MagmaClient):
             )
 
         self._rate_policy.login_limiter.check_or_raise()
-        response = await client.post(
-            f"{self._base_url}{self._auth_path}",
-            json={"app_id": self._app_id, "secret_key": self._secret_key},
-        )
-        response.raise_for_status()
+        await self._warmup_waf_cookies(client)
+        login_url = f"{self._base_url}{self._auth_path}"
+        logger.info("MAGMA login request: POST %s (tanpa query)", login_url)
+        # Sesuai dokumentasi resmi MAGMA Open API v2 (Postman):
+        # POST /api/login/stakeholder?app_id=...&secret_key=... (query param, tanpa JSON body)
+        try:
+            response = await client.post(
+                login_url,
+                params={"app_id": self._app_id, "secret_key": self._secret_key},
+                headers={"Referer": "https://esdm.go.id"},
+            )
+        except httpx.HTTPError as exc:
+            logger.error(
+                "MAGMA login network error: POST %s (%s)",
+                login_url,
+                type(exc).__name__,
+            )
+            raise MagmaUpstreamError(
+                f"Gagal menghubungi endpoint login MAGMA: {login_url} ({type(exc).__name__})"
+            ) from None
+
+        logger.info("MAGMA login response status: %s", response.status_code)
+        if response.status_code >= 400:
+            logger.error(
+                "MAGMA login HTTP error: POST %s -> status %s",
+                login_url,
+                response.status_code,
+            )
+            raise MagmaUpstreamError(
+                f"Login MAGMA gagal di {login_url} (HTTP {response.status_code})"
+            )
         body = response.json()
-        token = (
-            body.get("access_token")
-            or body.get("token")
-            or (body.get("data") or {}).get("token")
-            or (body.get("data") or {}).get("access_token")
-        )
+        token = body.get("token")
         if not token or not isinstance(token, str):
-            raise MagmaUpstreamError("Respons login MAGMA tidak mengandung bearer token.")
+            raise MagmaUpstreamError(
+                "Respons login MAGMA tidak mengandung field 'token' sesuai dokumentasi v2."
+            )
+
+        now = datetime.now(UTC)
+        expired_at = parse_magma_expiry(body.get("expired_at"))
+        days_raw = body.get("days_remaining")
+        days_remaining = int(days_raw) if isinstance(days_raw, int) else None
 
         self._rate_policy._token_cache.set(MagmaRatePolicy.TOKEN_CACHE_KEY, token)
+        if self._token_store is not None:
+            self._token_store.save(
+                StoredMagmaToken(
+                    token=token,
+                    fetched_at=now,
+                    expired_at=expired_at,
+                    days_remaining=days_remaining,
+                )
+            )
         return token
 
     @staticmethod
     def _parse_datetime(raw: Any, fallback: datetime) -> datetime:
         if isinstance(raw, str) and raw.strip():
-            try:
-                parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-                return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-            except ValueError:
-                return fallback
+            text = raw.strip()
+            for candidate in (text, text.replace(" ", "T")):
+                try:
+                    parsed = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+                    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+                except ValueError:
+                    continue
         return fallback
+
+    def _parse_var_item(
+        self, entry: dict[str, Any], fetched_at: datetime
+    ) -> MagmaStatusItem | None:
+        """Memetakan 1 item dari `GET /api/v2/volcano/var` sesuai skema Postman resmi."""
+        ga = entry.get("gunung_api")
+        if not isinstance(ga, dict):
+            return None
+        lap = entry.get("laporan_terakhir") or {}
+        coords = ga.get("koordinat") or {}
+
+        lat_raw = coords.get("latitude")
+        lng_raw = coords.get("longitude")
+        if lat_raw is None or lng_raw is None:
+            return None
+
+        code = str(ga.get("code") or "UNK").strip()
+        name = str(ga.get("nama") or f"Gunung Api {code}").strip()
+        status_val = ga.get("status")
+        notice = str(lap.get("noticenumber") or "latest").strip()
+        visual_desc = str(((lap.get("visual") or {}).get("deskripsi")) or "").strip()
+        rekomendasi = str(lap.get("rekomendasi") or "").strip()
+
+        parts = [f"{name} — Status: {status_val}."]
+        if visual_desc:
+            parts.append(visual_desc)
+        if rekomendasi:
+            parts.append(f"Rekomendasi: {rekomendasi}")
+        raw_text = " ".join(parts).strip()
+
+        region_desc = str(ga.get("deskripsi") or "").strip() or "Indonesia"
+        issued_at = self._parse_datetime(lap.get("tanggal"), fetched_at)
+
+        return MagmaStatusItem(
+            id=f"var-{code}-{notice}",
+            source=MAGMA_SOURCE_NAME,
+            issued_at=issued_at,
+            fetched_at=fetched_at,
+            freshness=MagmaFreshness.FRESH,
+            raw_text=raw_text,
+            name=name,
+            hazard_type="gunung_api",
+            region=region_desc,
+            coordinates=Coordinates(lat=float(lat_raw), lng=float(lng_raw)),
+            is_sample=False,
+            sample_label=None,
+        )
 
     def _parse_status_items(
         self, payload: dict[str, Any] | list[Any], fetched_at: datetime
     ) -> list[MagmaStatusItem]:
-        raw_items = (
-            payload if isinstance(payload, list) else payload.get("data", payload.get("items", []))
-        )
+        # `/api/v2/volcano/var` mengembalikan array polos JSON `[...]`.
+        if isinstance(payload, list):
+            raw_items = payload
+        else:
+            raw_items = payload.get("data", payload.get("items", []))
         if not isinstance(raw_items, list):
             return []
 
         items: list[MagmaStatusItem] = []
-        for idx, entry in enumerate(raw_items):
+        for entry in raw_items:
             if not isinstance(entry, dict):
                 continue
-            coords = entry.get("coordinates") or {}
-            lat = float(entry.get("lat", coords.get("lat", -7.5407)))
-            lng = float(entry.get("lng", coords.get("lng", 110.4457)))
-            raw_text = str(
-                entry.get("raw_text")
-                or entry.get("status_text")
-                or entry.get("description")
-                or entry.get("title")
-                or ""
-            ).strip()
-            if not raw_text:
-                continue
-            items.append(
-                MagmaStatusItem(
-                    id=str(entry.get("id") or f"magma-{idx}"),
-                    source=MAGMA_SOURCE_NAME,
-                    issued_at=self._parse_datetime(entry.get("issued_at"), fetched_at),
-                    fetched_at=fetched_at,
-                    freshness=MagmaFreshness.FRESH,
-                    raw_text=raw_text,
-                    name=str(entry.get("name") or entry.get("volcano_name") or "Lokasi MAGMA"),
-                    hazard_type=str(entry.get("hazard_type") or entry.get("type") or "geologi"),
-                    region=str(entry.get("region") or entry.get("province") or "Indonesia"),
-                    coordinates=Coordinates(lat=lat, lng=lng),
-                    is_sample=False,
-                    sample_label=None,
-                )
-            )
+            if "gunung_api" in entry:
+                mapped = self._parse_var_item(entry, fetched_at=fetched_at)
+                if mapped is not None:
+                    items.append(mapped)
         return items
+
+    async def fetch_raw_status(self) -> dict[str, Any] | list[Any]:
+        """Mengambil payload mentah endpoint status (tanpa token/secret di hasil)."""
+        self._rate_policy.acquire_data_fetch_slot()
+        client = self._get_http_client()
+        token = await self._ensure_bearer_token(client)
+        res = await client.get(
+            f"{self._base_url}{self._status_path}",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Referer": "https://esdm.go.id",
+            },
+        )
+        res.raise_for_status()
+        return res.json()
 
     async def fetch_status(
         self,
@@ -417,16 +619,32 @@ class RealMagmaClient(MagmaClient):
         else:
             try:
                 self._rate_policy.acquire_data_fetch_slot()
-                async with self._build_http_client() as client:
-                    token = await self._ensure_bearer_token(client)
-                    res = await client.get(
-                        f"{self._base_url}{self._status_path}",
-                        headers={"Authorization": f"Bearer {token}"},
-                    )
-                    res.raise_for_status()
-                    items = self._parse_status_items(res.json(), fetched_at=now)
+                client = self._get_http_client()
+                token = await self._ensure_bearer_token(client)
+                status_url = f"{self._base_url}{self._status_path}"
+                token_preview = f"{token[:6]}... (len={len(token)})"
+                logger.info(
+                    "MAGMA VAR request: GET %s | Authorization: Bearer %s",
+                    status_url,
+                    token_preview,
+                )
+                res = await client.get(
+                    status_url,
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Referer": "https://esdm.go.id",
+                    },
+                )
+                logger.info(
+                    "MAGMA VAR response status: %s | body[:300]: %s",
+                    res.status_code,
+                    res.text[:300],
+                )
+                res.raise_for_status()
+                items = self._parse_status_items(res.json(), fetched_at=now)
                 self._cache.set(cache_key, items)
             except (RateLimitExceededError, httpx.HTTPError, MagmaUpstreamError) as exc:
+                logger.exception("MAGMA fetch_status error: %s", exc)
                 stale = self._cache.get(cache_key, allow_stale=True)
                 if stale is not None:
                     items = [
@@ -471,44 +689,44 @@ class RealMagmaClient(MagmaClient):
 
         try:
             self._rate_policy.acquire_data_fetch_slot()
-            async with self._build_http_client() as client:
-                token = await self._ensure_bearer_token(client)
-                if service == "wfs":
-                    endpoint = f"{self._geoserver_url}/{PMBGI_WORKSPACE}/ows"
-                    params: dict[str, str | int] = {
-                        "service": "WFS",
-                        "version": "1.0.0",
-                        "request": "GetFeature",
-                        "typeName": qualified,
-                        "outputFormat": "application/json",
-                    }
-                    if bbox:
-                        params["bbox"] = bbox
-                else:
-                    endpoint = f"{self._geoserver_url}/{PMBGI_WORKSPACE}/wms"
-                    params = {
-                        "service": "WMS",
-                        "version": "1.1.1",
-                        "request": "GetMap",
-                        "layers": qualified,
-                        "styles": "",
-                        "bbox": bbox or "94.5,-11.5,141.5,6.5",
-                        "width": width,
-                        "height": height,
-                        "srs": srs,
-                        "format": "image/png",
-                        "transparent": "true",
-                    }
-                res = await client.get(
-                    endpoint,
-                    params=params,
-                    headers={"Authorization": f"Bearer {token}"},
-                )
-                res.raise_for_status()
-                content_type = res.headers.get(
-                    "content-type", "application/json" if service == "wfs" else "image/png"
-                )
-                payload = res.content
+            client = self._get_http_client()
+            token = await self._ensure_bearer_token(client)
+            if service == "wfs":
+                endpoint = f"{self._geoserver_url}/{PMBGI_WORKSPACE}/ows"
+                params: dict[str, str | int] = {
+                    "service": "WFS",
+                    "version": "1.0.0",
+                    "request": "GetFeature",
+                    "typeName": qualified,
+                    "outputFormat": "application/json",
+                }
+                if bbox:
+                    params["bbox"] = bbox
+            else:
+                endpoint = f"{self._geoserver_url}/{PMBGI_WORKSPACE}/wms"
+                params = {
+                    "service": "WMS",
+                    "version": "1.1.1",
+                    "request": "GetMap",
+                    "layers": qualified,
+                    "styles": "",
+                    "bbox": bbox or "94.5,-11.5,141.5,6.5",
+                    "width": width,
+                    "height": height,
+                    "srs": srs,
+                    "format": "image/png",
+                    "transparent": "true",
+                }
+            res = await client.get(
+                endpoint,
+                params=params,
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            res.raise_for_status()
+            content_type = res.headers.get(
+                "content-type", "application/json" if service == "wfs" else "image/png"
+            )
+            payload = res.content
             self._layer_cache.set(cache_key, (payload, content_type))
             return payload, content_type, MagmaFreshness.FRESH, qualified
         except (RateLimitExceededError, httpx.HTTPError, MagmaUpstreamError) as exc:
@@ -522,8 +740,13 @@ class RealMagmaClient(MagmaClient):
 
 
 def build_magma_client(settings: Settings | None = None) -> MagmaClient:
-    """Memilih MockMagmaClient atau RealMagmaClient berdasarkan env MAGMA_MODE."""
+    """Memilih MockMagmaClient, SnapshotMagmaClient, atau RealMagmaClient berdasarkan MAGMA_MODE."""
     cfg = settings or get_settings()
+    if cfg.magma_mode == "snapshot":
+        return SnapshotMagmaClient(
+            snapshot_store=MagmaSnapshotStore(cfg.magma_snapshot_path),
+            stale_max_age_seconds=float(cfg.magma_stale_max_age_seconds),
+        )
     rate_policy = MagmaRatePolicy(
         login_min_interval_seconds=float(cfg.magma_login_min_interval_seconds),
         token_ttl_seconds=float(cfg.magma_token_ttl_seconds),
@@ -538,6 +761,7 @@ def build_magma_client(settings: Settings | None = None) -> MagmaClient:
             status_path=cfg.magma_status_path,
             geoserver_url=cfg.magma_geoserver_url,
             rate_policy=rate_policy,
+            token_store=MagmaTokenStore(cfg.magma_token_store_path),
             cache_ttl_seconds=float(cfg.magma_data_cache_ttl_seconds),
             layer_cache_ttl_seconds=float(cfg.magma_layer_cache_ttl_seconds),
             stale_max_age_seconds=float(cfg.magma_stale_max_age_seconds),

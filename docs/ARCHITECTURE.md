@@ -9,8 +9,9 @@ flowchart LR
     Client["Klien Flutter (Android / iOS / Web)"] -->|HTTPS via Tunnel| API["FastAPI Server (/api/v1)"]
     API --> EndpointRL["EndpointRateLimitPolicy\n(Login, Register, Upload, Report per IP/Akun)"]
     API --> Cache["TTLCache + MagmaRatePolicy\n(Login <= 1x/jam, Poll >= 3 dtk)"]
-    Cache -->|"MAGMA_MODE=mock (saat ini)"| Mock["MockMagmaClient (Data Contoh)"]
-    Cache -->|"MAGMA_MODE=real (pasca 10 Des)"| Real["RealMagmaClient (MAGMA PVMBG API)"]
+    Cache -->|"MAGMA_MODE=mock (default)"| Mock["MockMagmaClient (Data Contoh)"]
+    Cache -->|"MAGMA_MODE=real"| Real["RealMagmaClient (/api/login/stakeholder + /api/v2/volcano/var)"]
+    Cache -->|"MAGMA_MODE=snapshot (fallback demo)"| Snap["SnapshotMagmaClient (data/magma_snapshot.json)"]
     API -->|SQLAlchemy 2.0 Async + asyncpg| DB["PostgreSQL 16 + PostGIS 3.4\n(Layanan Terpisah)"]
     API -->|HTTP Proxy + Cache TTL| Routing["OSRM / ORS\n(© OpenStreetMap contributors)"]
     API -->|Baca Statis| JSON["checklists.json"]
@@ -24,8 +25,9 @@ flowchart LR
 2. **Pembatasan Frekuensi Terpisah (Upstream MAGMA vs Endpoint Klien):**
    - `TTLCache` (`server/app/services/cache.py`) menyediakan penyimpanan TTL dengan transisi eksplisit `fresh` → `cache` → `stale` untuk ketahanan saat upstream melambat/offline.
    - `MagmaRatePolicy` (`server/app/services/rate_limiter.py`) menegakkan dua aturan keras kompetisi:
-     - **Login MAGMA maksimal 1x/jam (3600 detik)** dengan caching bearer token di server.
+     - **Login MAGMA maksimal 1x/jam (3600 detik)** dengan caching bearer token di memori + persisten di disk server (`MagmaTokenStore`, `data/magma_token.json`, diabaikan oleh `.gitignore`).
      - **Polling data upstream minimal berjarak 3,0 detik**.
+     - **Fallback Snapshot (`MAGMA_MODE=snapshot`):** Admin dapat memanggil endpoint tersembunyi `POST /api/v1/admin/magma/snapshot` (`include_in_schema=False`) untuk mengambil data asli sekali melalui `RealMagmaClient` lalu menyimpannya beserta `fetched_at` asli (`MagmaSnapshotStore`, `data/magma_snapshot.json`); saat melewati `MAGMA_STALE_MAX_AGE_SECONDS`, `freshness` otomatis diturunkan menjadi `stale`.
    - `EndpointRateLimitPolicy` (`server/app/services/endpoint_rate_limiter.py`) adalah kelas jendela geser terpisah untuk melindungi endpoint klien (`POST /auth/login`, `POST /auth/register`, `POST /points/{id}/photos`, `POST /points/{id}/reports`) per IP dan/atau akun, mengembalikan HTTP `429` dengan format galat seragam.
    - Seluruh limiter menerima fungsi `clock` yang dapat disuntikkan sehingga teruji secara deterministik lewat unit test jam palsu.
 3. **Kejujuran Data MAGMA (Verbatim):**

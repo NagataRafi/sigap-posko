@@ -21,6 +21,7 @@ build/
 
 # Local uploads & runtime data
 server/uploads/
+server/data/
 *.sqlite3
 *.db
 
